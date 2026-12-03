@@ -14,6 +14,8 @@ use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 
 final class MobileAttendanceController extends Controller
@@ -59,6 +61,54 @@ final class MobileAttendanceController extends Controller
             'participant_id' => $participant?->id,
             'user_id' => $admin?->id,
             'email' => $email,
+            'expires_at' => $utc->addHours(12),
+        ]);
+
+        return response()->json(['token' => $token, 'access' => $access]);
+    }
+
+    /**
+     * Masuk PJ/admin dengan email dan kata sandi. Hanya akun User berperan
+     * admin/superadmin yang aktif; sesi dan payload sama dengan login Google.
+     */
+    public function loginAdmin(Request $request): JsonResponse
+    {
+        $this->requireHttps($request);
+        $input = $request->validate([
+            'email' => ['required', 'string', 'email', 'max:255'],
+            'password' => ['required', 'string', 'max:255'],
+            'device_name' => ['nullable', 'string', 'max:100'],
+        ]);
+        $email = mb_strtolower(trim($input['email']));
+        $key = 'mobile-admin-login:'.hash('sha256', $email.'|'.$request->ip());
+        if (RateLimiter::tooManyAttempts($key, 5)) {
+            $this->fail('Terlalu banyak percobaan. Coba lagi nanti.', 429, 'TOO_MANY_ATTEMPTS');
+        }
+
+        $admin = User::query()->whereRaw('LOWER(email) = ?', [$email])->first();
+        $hash = $admin?->password;
+        if (is_string($hash) && $hash !== '') {
+            $valid = Hash::check($input['password'], $hash);
+        } else {
+            // Samakan beban kerja agar waktu respons tidak membocorkan email terdaftar.
+            Hash::make(Str::random(32));
+            $valid = false;
+        }
+        if (! $valid || ! $admin->isAdmin() || $admin->status !== 'Aktif') {
+            RateLimiter::hit($key, 60);
+            $this->fail('Email atau kata sandi salah.', 401, 'INVALID_CREDENTIALS');
+        }
+        RateLimiter::clear($key);
+
+        $access = $this->adminAccess($admin);
+        $token = Str::random(64);
+        $utc = CarbonImmutable::now('UTC');
+        DB::table('mobile_attendance_sessions')->where('expires_at', '<=', $utc)->delete();
+        DB::table('mobile_attendance_sessions')->insert([
+            'token_hash' => hash('sha256', $token),
+            'participant_id' => null,
+            'user_id' => $admin->id,
+            'email' => mb_strtolower(trim($admin->email)),
             'expires_at' => $utc->addHours(12),
         ]);
 
