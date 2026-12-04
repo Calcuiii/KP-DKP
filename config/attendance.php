@@ -7,6 +7,8 @@ return [
     'can_verify' => env('SI_MELAYUR_ATTENDANCE_CAN_VERIFY', false),
     'mobile' => [
         'google_client_id' => env('ATTENDANCE_GOOGLE_WEB_CLIENT_ID'),
+        // Batas jam masuk (Asia/Jakarta, HH:MM). Masuk sesudah menit ini dihitung terlambat.
+        'check_in_deadline' => env('ATTENDANCE_CHECK_IN_DEADLINE', '07:30'),
         'office' => [
             'active' => env('ATTENDANCE_OFFICE_ACTIVE', false),
             'latitude' => env('ATTENDANCE_OFFICE_LATITUDE'),
