@@ -46,6 +46,17 @@
         </div>
 
         <div class="relative mx-auto w-full max-w-xl">
+            {{-- Logo instansi: Pemprov Jawa Timur & DKP Jatim --}}
+            <div class="mb-4 flex items-center justify-center gap-4 lg:justify-start">
+                <img src="{{ asset('images/brand/pemprov-jatim.png') }}" alt="Logo Pemerintah Provinsi Jawa Timur" width="127" height="180" class="h-14 w-auto">
+                <img src="{{ asset('images/brand/dkp-jatim-wordmark.png') }}" alt="Logo Dinas Kelautan dan Perikanan Provinsi Jawa Timur" width="360" height="229" class="h-9 w-auto">
+                <span class="h-10 w-px bg-border" aria-hidden="true"></span>
+                <div class="leading-tight">
+                    <p class="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Pemerintah Provinsi Jawa Timur</p>
+                    <p class="text-sm font-bold text-navy">Dinas Kelautan dan Perikanan</p>
+                </div>
+            </div>
+
             <div class="rounded-[2rem] border border-white/80 bg-white/85 p-5 shadow-2xl shadow-ocean/15 backdrop-blur sm:p-7">
                 <div class="flex items-start justify-between gap-4">
                     <div><p class="text-xs font-semibold uppercase tracking-[0.18em] text-ocean">Pusat Layanan SI-MELAYUR</p><h2 class="mt-2 text-xl font-bold text-navy">Apa yang ingin Anda lakukan?</h2></div>

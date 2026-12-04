@@ -49,6 +49,13 @@
                 <div data-chat-message-list class="chatbot-pattern-content mx-auto w-full max-w-3xl space-y-5"></div>
             </section>
 
+            <details data-chat-conversation-menu class="mx-4 hidden shrink-0 rounded-xl border border-white/70 bg-white/95 text-sm shadow-sm sm:mx-6">
+                <summary data-chat-menu-title class="cursor-pointer px-4 py-2 font-semibold text-navy"></summary>
+                <div class="max-h-48 overflow-y-auto px-2 pb-3">
+                    <div data-chat-menu-items class="mx-auto max-w-3xl"></div>
+                </div>
+            </details>
+            <div data-chat-error class="mx-4 mt-2 hidden shrink-0 rounded-xl border border-destructive/20 bg-red-50 px-3 py-2 text-xs text-destructive sm:mx-6" role="alert"></div>
             @include('components.chatbot.chat-input')
         </main>
         @if ($chatGuest)

@@ -50,7 +50,9 @@ final class OfficialChatbotFaqResponder
 
         return match ($normalizedQuestion) {
             'apa saja persyaratan pengajuan magang?' => $this->submissionRequirements(),
-            'bagaimana alur pengajuan magang / pkl?' => $this->magangFlow(),
+            'bagaimana alur pengajuan magang / pkl?',
+            'bagaimana alur pendaftaran magang / pkl?' => $this->magangFlow(),
+            'bagaimana laporan dan penyelesaian kegiatan magang / pkl?' => $this->internshipCompletion(),
             'bagaimana ketentuan peserta selama magang?' => $this->participantConditions(),
             'bagaimana penerbitan surat keterangan dan sertifikat?' => $this->certificatePolicy(),
             'apa saja persyaratan pengajuan penelitian atau permintaan data?' => $this->woppsRequirements(),
@@ -247,6 +249,31 @@ MARKDOWN,
             [
                 $this->source('KB-001', 'Ketentuan Umum Peserta Magang / PKL', 'Laporan'),
                 $this->source('KB-002', 'Penerbitan Surat Keterangan dan Sertifikat', 'Laporan Hasil'),
+            ],
+        );
+    }
+
+    /**
+     * @return array{status: string, answer: string, sources: array<int, array{document_id: string, document_title: string, section_title: string}>}
+     */
+    private function internshipCompletion(): array
+    {
+        return $this->success(
+            <<<'MARKDOWN'
+Untuk menyelesaikan kegiatan Magang / PKL:
+
+1. Susun laporan hasil kegiatan sesuai format kampus atau sekolah asal, lalu siapkan dalam bentuk **PDF**.
+2. Siapkan bahan presentasi dan lakukan paparan hasil kegiatan di lokasi pelaksanaan. Presentasi dilakukan pada minggu terakhir; jadwalnya bersifat tentatif.
+3. Setelah kegiatan selesai, kumpulkan hasil presentasi dan laporan melalui Form Selesai Magang / PKL sesuai jenjang:
+   - SMA/SMK: https://bit.ly/SelesaiMagangPKL-SM
+   - Perguruan Tinggi: https://bit.ly/SelesaiMagangPKL-PT
+
+Kebutuhan sertifikat harus sudah dicantumkan dalam Surat Permohonan awal dari sekolah atau perguruan tinggi, bukan diajukan sebagai permohonan baru setelah magang selesai.
+MARKDOWN,
+            [
+                ...$this->internshipReportFormat()['sources'],
+                ...$this->magangFlow()['sources'],
+                ...$this->certificatePolicy()['sources'],
             ],
         );
     }
@@ -497,6 +524,8 @@ MARKDOWN,
 
     private function normalize(string $question): string
     {
+        $question = preg_replace('/\s*\/\s*/u', ' / ', $question) ?? $question;
+
         return mb_strtolower(trim(preg_replace('/\s+/u', ' ', $question) ?? $question), 'UTF-8');
     }
 }

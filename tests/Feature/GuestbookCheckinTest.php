@@ -7,6 +7,7 @@ use App\Models\ParticipantApplication;
 use App\Services\GoogleGuestbookReader;
 use App\Support\GuestbookPhone;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 class GuestbookCheckinTest extends TestCase
@@ -195,5 +196,34 @@ class GuestbookCheckinTest extends TestCase
             ->assertJsonPath('allowed', false)->assertSessionHas('guestbook_pending', $pending);
         $this->postJson(route('chatbot.service.store'), ['service' => 'wopps'])
             ->assertJsonPath('allowed', true)->assertSessionMissing('guestbook_pending');
+    }
+
+    public function test_returning_to_the_menu_revokes_guest_chat_until_a_service_is_selected_again(): void
+    {
+        $this->mock(GoogleGuestbookReader::class)->shouldNotReceive('hasResponse');
+        $this->withSession(['chatbot_guest_service' => 'wopps'])
+            ->postJson(route('chatbot.service.store'), ['service' => 'none'])
+            ->assertOk()->assertJsonPath('allowed', false);
+
+        $this->postJson(route('chatbot.api.messages.send'), [
+            'session_key' => (string) Str::uuid(),
+            'message' => 'Bagaimana alur pengajuan Magang / PKL?',
+        ])->assertForbidden();
+
+        $this->postJson(route('chatbot.service.store'), ['service' => 'magang_pkl'])
+            ->assertOk()->assertJsonPath('allowed', false)->assertJsonPath('redirect', route('guestbook.checkin'));
+        $this->postJson(route('chatbot.service.store'), ['service' => 'wopps'])
+            ->assertOk()->assertJsonPath('allowed', true);
+        $this->assertDatabaseCount('chat_conversations', 0);
+    }
+
+    public function test_a_verified_guest_can_reselect_magang_after_returning_to_the_menu(): void
+    {
+        $expiry = now()->addDay()->timestamp;
+        $this->withSession(['chatbot_guest_service' => 'magang_pkl', 'guestbook_verified_until' => $expiry])
+            ->postJson(route('chatbot.service.store'), ['service' => 'none'])
+            ->assertOk()->assertJsonPath('allowed', false)->assertSessionHas('guestbook_verified_until', $expiry);
+        $this->postJson(route('chatbot.service.store'), ['service' => 'magang_pkl'])
+            ->assertOk()->assertJsonPath('allowed', true)->assertJsonPath('redirect', null);
     }
 }

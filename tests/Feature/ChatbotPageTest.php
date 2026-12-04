@@ -27,8 +27,9 @@ class ChatbotPageTest extends TestCase
             ->assertSee('data-chatbot-app', false)
             ->assertSee('data-chat-message-list', false)
             ->assertSee('Halo, selamat datang di Asisten SI-MELAYUR!')
-            ->assertSee('Magang / PKL')
+            ->assertSee('1. Magang / KP / PKL')
             ->assertSee('WOPPS')
+            ->assertSee('0 · Pilihan layanan')
             ->assertDontSee('fixed bottom-6 left-1/2', false);
     }
 

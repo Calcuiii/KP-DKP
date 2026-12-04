@@ -31,6 +31,25 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
+        $publicPath = config('deployment.public_path');
+        if (is_string($publicPath) && $publicPath !== '') {
+            $absolutePath = str_starts_with($publicPath, '/') || str_starts_with($publicPath, '\\') || ($publicPath[1] ?? null) === ':';
+            $resolvedPublicPath = realpath($absolutePath ? $publicPath : base_path($publicPath));
+            if ($resolvedPublicPath === false || ! is_dir($resolvedPublicPath)) {
+                throw new \RuntimeException('APP_PUBLIC_PATH harus menunjuk direktori publik yang tersedia.');
+            }
+            $oldPublicPath = $this->app->publicPath();
+            $this->app->usePublicPath($resolvedPublicPath);
+            $links = config('filesystems.links', []);
+            $oldStorageLink = $oldPublicPath.DIRECTORY_SEPARATOR.'storage';
+            if (array_key_exists($oldStorageLink, $links)) {
+                $storageTarget = $links[$oldStorageLink];
+                unset($links[$oldStorageLink]);
+                $links[$resolvedPublicPath.DIRECTORY_SEPARATOR.'storage'] = $storageTarget;
+                config(['filesystems.links' => $links]);
+            }
+        }
+
         $this->app->bind(
             KnowledgeBaseAnswerGenerator::class,
             static fn (): KnowledgeBaseAnswerGenerator => new BudgetedGroqAnswerGenerator(new GroqKnowledgeBaseAnswerGenerator(

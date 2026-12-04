@@ -28,7 +28,10 @@
             </div>
         </div>
 
-        <div data-chat-error class="mt-2 hidden rounded-xl border border-destructive/20 bg-red-50 px-3 py-2 text-xs text-destructive" role="alert"></div>
+        <div class="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-lg bg-white/75 px-3 py-1 text-xs text-navy">
+            <span>Ketik nomor menu atau tulis pertanyaan Anda.</span>
+            <button type="button" data-chat-topic-reset class="font-semibold text-ocean hover:underline disabled:opacity-50">0 · Pilihan layanan</button>
+        </div>
 
         <p class="mx-auto mt-2 w-fit rounded-lg bg-white/55 px-3 py-1 text-center text-[10px] leading-4 text-navy/70 backdrop-blur-sm">
             Asisten SI-MELAYUR dapat menghasilkan jawaban yang kurang tepat. Pastikan kembali informasi penting melalui layanan resmi.

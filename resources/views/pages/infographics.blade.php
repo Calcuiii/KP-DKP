@@ -35,7 +35,7 @@
         <main class="overflow-hidden">
             <section class="mx-auto max-w-7xl px-4 pb-12 pt-14 sm:px-6 sm:pt-20 lg:px-8">
                 <div class="mx-auto max-w-4xl text-center">
-                    <span class="inline-flex items-center gap-2 rounded-full bg-secondary px-4 py-2 text-xs font-bold uppercase tracking-[0.16em] text-ocean sm:text-sm">
+                    <span class="inline-flex items-center gap-2 rounded-full bg-secondary px-4 py-2 text-sm font-bold uppercase tracking-[0.16em] text-ocean sm:text-base">
                         <i data-lucide="info" class="h-4 w-4" aria-hidden="true"></i>
                         Pusat Informasi Visual
                     </span>
@@ -44,21 +44,21 @@
                         Jelajahi Informasi <span class="text-ocean">Layanan DKP</span>
                     </h1>
 
-                    <p class="mx-auto mt-5 max-w-3xl text-base leading-relaxed text-muted-foreground sm:text-lg">
+                    <p class="mx-auto mt-5 max-w-3xl text-lg leading-relaxed text-muted-foreground sm:text-xl">
                         Pilih jenis layanan agar infografis Magang, KP, dan PKL terpisah dari infografis khusus WOPPS.
                     </p>
 
                     <nav class="mx-auto mt-7 inline-flex gap-1 rounded-xl border border-ocean/15 bg-secondary/70 p-1 shadow-sm" aria-label="Pilih kategori infografis">
                         <a
                             href="{{ route('infographics', ['layanan' => 'magang']) }}"
-                            class="inline-flex items-center rounded-lg px-3 py-2 text-sm font-bold transition {{ ! $isWopps ? 'bg-ocean text-white shadow-sm' : 'text-ocean hover:bg-white' }}"
+                            class="inline-flex items-center rounded-lg px-3 py-2 text-base font-bold transition {{ ! $isWopps ? 'bg-ocean text-white shadow-sm' : 'text-ocean hover:bg-white' }}"
                             @if (! $isWopps) aria-current="page" @endif
                         >
                             Magang / KP / PKL
                         </a>
                         <a
                             href="{{ route('infographics', ['layanan' => 'wopps']) }}"
-                            class="inline-flex items-center rounded-lg px-3 py-2 text-sm font-bold transition {{ $isWopps ? 'bg-teal text-white shadow-sm' : 'text-teal hover:bg-white' }}"
+                            class="inline-flex items-center rounded-lg px-3 py-2 text-base font-bold transition {{ $isWopps ? 'bg-teal text-white shadow-sm' : 'text-teal hover:bg-white' }}"
                             @if ($isWopps) aria-current="page" @endif
                         >
                             WOPPS
@@ -81,18 +81,18 @@
                             </div>
 
                             <div class="px-1 py-2 sm:px-3">
-                                <span class="inline-flex w-fit items-center rounded-full bg-teal/10 px-2.5 py-1.5 text-[11px] font-extrabold uppercase tracking-[0.14em] text-teal">Infografis WOPPS</span>
+                                <span class="inline-flex w-fit items-center rounded-full bg-teal/10 px-2.5 py-1.5 text-sm font-extrabold uppercase tracking-[0.14em] text-teal">Infografis WOPPS</span>
                                 <h2 id="wopps-showcase-title" class="mt-4 text-3xl font-extrabold leading-tight text-navy sm:text-4xl">Persyaratan Dokumen Pengajuan</h2>
-                                <p class="mt-3 text-sm font-semibold leading-relaxed text-teal sm:text-base">Wawancara, Observasi, Penelitian, Permintaan Data, dan Sampling</p>
-                                <p class="mt-2 text-sm leading-relaxed text-muted-foreground">Periksa panduan dokumen dan tautan formulir resmi sebelum mengajukan layanan WOPPS.</p>
+                                <p class="mt-3 text-base font-semibold leading-relaxed text-teal sm:text-lg">Wawancara, Observasi, Penelitian, Permintaan Data, dan Sampling</p>
+                                <p class="mt-2 text-base leading-relaxed text-muted-foreground">Periksa panduan dokumen dan tautan formulir resmi sebelum mengajukan layanan WOPPS.</p>
 
-                                <div class="mt-5 divide-y divide-border rounded-lg border border-border bg-white px-2.5 text-sm text-navy">
+                                <div class="mt-5 divide-y divide-border rounded-lg border border-border bg-white px-2.5 text-base text-navy">
                                     <p class="py-2.5">Periksa seluruh persyaratan dokumen.</p>
                                     <p class="py-2.5">Akses tautan formulir resmi pada infografis.</p>
                                 </div>
 
                                 @if ($woppsInfographic)
-                                    <button type="button" data-infographic-lightbox-trigger data-lightbox-minimal="true" data-infographic-index="0" data-image-src="{{ $woppsInfographic->image_url }}" data-image-alt="{{ $woppsInfographic->alt }}" data-image-caption="{{ $woppsInfographic->caption }}" data-image-service="{{ $woppsInfographic->display_label }}" data-image-width="{{ $woppsInfographic->image_width }}" data-image-height="{{ $woppsInfographic->image_height }}" class="mt-5 inline-flex items-center rounded-lg bg-teal px-3 py-2 text-sm font-bold text-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md focus:outline-none focus:ring-4 focus:ring-teal/20">
+                                    <button type="button" data-infographic-lightbox-trigger data-lightbox-minimal="true" data-infographic-index="0" data-image-src="{{ $woppsInfographic->image_url }}" data-image-alt="{{ $woppsInfographic->alt }}" data-image-caption="{{ $woppsInfographic->caption }}" data-image-service="{{ $woppsInfographic->display_label }}" data-image-width="{{ $woppsInfographic->image_width }}" data-image-height="{{ $woppsInfographic->image_height }}" class="mt-5 inline-flex items-center rounded-lg bg-teal px-3 py-2 text-base font-bold text-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md focus:outline-none focus:ring-4 focus:ring-teal/20">
                                         Buka Infografis
                                     </button>
                                 @endif
@@ -104,8 +104,8 @@
                     <section aria-label="Timeline infografis Magang" class="relative overflow-hidden rounded-[2rem] border border-ocean/15 bg-[#fbfcf7] px-5 py-10 shadow-sm sm:px-8 sm:py-12">
                         <div class="relative mx-auto max-w-2xl">
                             <div class="mx-auto max-w-sm rounded-2xl bg-ocean px-6 py-5 text-center text-white shadow-md">
-                                <span class="text-xs font-extrabold uppercase tracking-[0.16em] text-blue-100">Panduan Visual</span>
-                                <h2 class="mt-1 text-lg font-extrabold">Infografis Magang / KP / PKL</h2>
+                                <span class="text-sm font-extrabold uppercase tracking-[0.16em] text-blue-100">Panduan Visual</span>
+                                <h2 class="mt-1 text-xl font-extrabold">Infografis Magang / KP / PKL</h2>
                             </div>
 
                             <div class="relative mt-7 space-y-5 before:absolute before:bottom-0 before:left-5 before:top-0 before:w-1 before:rounded-full before:bg-ocean/35 sm:before:left-1/2 sm:before:-translate-x-1/2">
@@ -132,45 +132,45 @@
                                             class="group w-full rounded-2xl border bg-white px-5 py-4 text-left shadow-sm transition duration-200 hover:-translate-y-0.5 hover:shadow-md focus:outline-none focus:ring-2 focus:ring-ocean focus:ring-offset-2 {{ $style['border'] }} {{ $isEven ? 'sm:col-start-1 sm:row-start-1 sm:text-right' : 'sm:col-start-3 sm:row-start-1' }}"
                                             aria-label="Buka {{ $item->caption }} ukuran penuh"
                                         >
-                                            <span class="text-xs font-extrabold uppercase tracking-[0.12em] {{ $style['text'] }}">{{ $label }}</span>
-                                            <span class="mt-2 block text-sm font-bold leading-snug text-navy">{{ $item->alt }}</span>
-                                            <span class="mt-2 inline-flex items-center gap-1 text-[11px] font-semibold text-muted-foreground">Lihat infografis <i data-lucide="arrow-up-right" class="h-3 w-3" aria-hidden="true"></i></span>
+                                            <span class="text-sm font-extrabold uppercase tracking-[0.06em] {{ $style['text'] }}">{{ $label }}</span>
+                                            <span class="mt-2 block text-base font-bold leading-snug text-navy">{{ $item->alt }}</span>
+                                            <span class="mt-2 inline-flex items-center gap-1 text-sm font-semibold text-muted-foreground">Lihat infografis <i data-lucide="arrow-up-right" class="h-4 w-4" aria-hidden="true"></i></span>
                                         </button>
                                     </div>
                                 @endforeach
                             </div>
 
                             <div class="mx-auto mt-7 max-w-xs rounded-2xl bg-teal px-6 py-4 text-center text-white shadow-md" aria-label="Selesai">
-                                <span class="text-sm font-extrabold">Informasi Siap Dipelajari</span>
+                                <span class="text-base font-extrabold">Informasi Siap Dipelajari</span>
                             </div>
                         </div>
                     </section>
 
                     <aside class="space-y-5 lg:sticky lg:top-24">
                         <section class="rounded-3xl border border-border bg-white p-6 shadow-sm">
-                            <h2 class="flex items-center gap-2 text-lg font-bold text-navy">
+                            <h2 class="flex items-center gap-2 text-xl font-bold text-navy">
                                 <i data-lucide="info" class="h-5 w-5 text-ocean" aria-hidden="true"></i>
                                 Cara Menggunakan
                             </h2>
 
-                            <ol class="mt-5 space-y-4 text-sm leading-relaxed text-muted-foreground">
+                            <ol class="mt-5 space-y-4 text-base leading-relaxed text-muted-foreground">
                                 <li class="flex gap-3">
-                                    <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-ocean text-xs font-bold text-white">1</span>
+                                    <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-ocean text-sm font-bold text-white">1</span>
                                     <span>Pilih kartu pada timeline infografis.</span>
                                 </li>
                                 <li class="flex gap-3">
-                                    <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-ocean text-xs font-bold text-white">2</span>
+                                    <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-ocean text-sm font-bold text-white">2</span>
                                     <span>Baca infografis atau surat resmi berukuran penuh.</span>
                                 </li>
                                 <li class="flex gap-3">
-                                    <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-ocean text-xs font-bold text-white">3</span>
+                                    <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-ocean text-sm font-bold text-white">3</span>
                                     <span>Gunakan tombol berikutnya untuk melanjutkan urutan informasi.</span>
                                 </li>
                             </ol>
                         </section>
 
                         <section class="rounded-3xl border border-border bg-white p-6 shadow-sm">
-                            <h2 class="text-lg font-bold text-navy">Akses Cepat</h2>
+                            <h2 class="text-xl font-bold text-navy">Akses Cepat</h2>
 
                             <nav class="mt-4 space-y-1" aria-label="Akses cepat infografis">
                                 @foreach ($visibleInfographics as $index => $item)
@@ -183,12 +183,12 @@
                                         href="#infographic-journey-{{ $item->id }}"
                                         class="flex items-center gap-3 rounded-xl px-2 py-2.5 text-left transition hover:bg-secondary focus:outline-none focus:ring-2 focus:ring-ocean"
                                     >
-                                        <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white {{ $style['badge'] }}">
+                                        <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-bold text-white {{ $style['badge'] }}">
                                             {{ $item->series_number ? str_pad((string) $item->series_number, 2, '0', STR_PAD_LEFT) : 'SE' }}
                                         </span>
                                         <span class="min-w-0 flex-1">
-                                            <span class="block truncate text-sm font-semibold text-navy">{{ $label }}</span>
-                                            <span class="block truncate text-xs text-muted-foreground">{{ $item->alt }}</span>
+                                            <span class="block truncate text-base font-semibold text-navy">{{ $label }}</span>
+                                            <span class="block truncate text-sm text-muted-foreground">{{ $item->alt }}</span>
                                         </span>
                                         <i data-lucide="arrow-right" class="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true"></i>
                                     </a>
@@ -196,7 +196,7 @@
                             </nav>
                         </section>
 
-                        <section class="rounded-3xl border border-teal/20 bg-teal/5 p-6 text-sm leading-relaxed text-muted-foreground">
+                        <section class="rounded-3xl border border-teal/20 bg-teal/5 p-6 text-base leading-relaxed text-muted-foreground">
                             <i data-lucide="shield" class="h-5 w-5 text-teal" aria-hidden="true"></i>
                             <p class="mt-3">
                                 Seluruh informasi visual bersumber dari dokumen dan informasi resmi yang digunakan dalam knowledge base SI-MELAYUR.
@@ -214,12 +214,12 @@
             <section class="mx-auto max-w-7xl px-4 pb-16 sm:px-6 lg:px-8">
                 <div class="rounded-[2rem] bg-[linear-gradient(105deg,#0c2340,#1a5fa8)] px-6 py-10 text-center shadow-lg sm:px-12 sm:py-12">
                     <h2 class="text-2xl font-bold text-white sm:text-3xl">Masih Belum Menemukan Informasi yang Dicari?</h2>
-                    <p class="mx-auto mt-3 max-w-2xl text-sm leading-relaxed text-white/70 sm:text-base">
+                    <p class="mx-auto mt-3 max-w-2xl text-base leading-relaxed text-white/70 sm:text-lg">
                         Tanyakan langsung kepada SI-MELAYUR berdasarkan informasi resmi yang tersedia.
                     </p>
                     <a
                         href="{{ route('chatbot') }}"
-                        class="mt-6 inline-flex items-center gap-2 rounded-xl border-2 border-white/35 px-6 py-3 text-sm font-bold text-white transition hover:border-white hover:bg-white/10"
+                        class="mt-6 inline-flex items-center gap-2 rounded-xl border-2 border-white/35 px-6 py-3 text-base font-bold text-white transition hover:border-white hover:bg-white/10"
                     >
                         <i data-lucide="message-square" class="h-5 w-5" aria-hidden="true"></i>
                         Mulai Bertanya

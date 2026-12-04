@@ -21,6 +21,7 @@ import {
 import { marked } from 'marked';
 import DOMPurify from 'dompurify';
 import { initializeGuestbookModal } from './guestbook-modal';
+import { resolveMenuCommand, serviceMenus } from './chatbot-menu';
 
 marked.setOptions({ gfm: true, breaks: true });
 
@@ -134,7 +135,10 @@ const initializeChatbot = () => {
     const historyList = app.querySelector('[data-chat-history-list]');
     const newChatButton = app.querySelector('[data-chat-new]');
     const topicOptions = app.querySelector('[data-chat-topic-options]');
-    const topicPanels = app.querySelectorAll('[data-chat-topic-panel]');
+    const topicPanel = app.querySelector('[data-chat-topic-panel]');
+    const conversationMenu = app.querySelector('[data-chat-conversation-menu]');
+    const conversationMenuTitle = conversationMenu?.querySelector('[data-chat-menu-title]');
+    const conversationMenuItems = conversationMenu?.querySelector('[data-chat-menu-items]');
     const sidebar = app.querySelector('[data-chat-sidebar]');
     const sidebarOpenButton = app.querySelector('[data-chat-sidebar-open]');
     const sidebarCloseButton = app.querySelector('[data-chat-sidebar-close]');
@@ -162,6 +166,7 @@ const initializeChatbot = () => {
         lastQuestion: null,
         allowed: app.dataset.chatAllowed === 'true',
         selectingService: false,
+        topic: null,
     };
 
     const urls = {
@@ -219,6 +224,9 @@ const initializeChatbot = () => {
         characterCount.textContent = `${length}/500`;
         input.disabled = !state.allowed || state.selectingService;
         sendButton.disabled = !state.allowed || state.selectingService || state.submitting || input.value.trim() === '';
+        app.querySelectorAll('[data-chat-topic], [data-chat-topic-reset], [data-chat-menu-question], [data-chat-new]').forEach((button) => {
+            button.disabled = state.selectingService || state.submitting;
+        });
         input.style.height = 'auto';
         input.style.height = `${Math.min(input.scrollHeight, 128)}px`;
     };
@@ -265,21 +273,47 @@ const initializeChatbot = () => {
     const setConversationVisible = (visible) => {
         emptyState.classList.toggle('hidden', visible);
         messagesSection.classList.toggle('hidden', !visible);
+        conversationMenu?.classList.toggle('hidden', !visible || !state.topic || !state.allowed);
+    };
+
+    const renderTopicItems = (container, menu) => {
+        if (!container) return;
+        container.replaceChildren();
+        menu?.items.forEach((item, index) => {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.dataset.chatMenuQuestion = item.question;
+            button.className = 'flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm text-navy transition hover:bg-ocean/10 focus-visible:outline-ocean disabled:opacity-50';
+            const number = document.createElement('span');
+            number.className = 'flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-ocean/10 text-xs font-bold text-ocean';
+            number.textContent = String(index + 1);
+            const label = document.createElement('span');
+            label.textContent = item.label;
+            button.append(number, label);
+            container.append(button);
+        });
     };
 
     const selectTopic = (topic) => {
+        state.topic = topic;
+        app.querySelector('[data-chat-welcome]')?.classList.toggle('hidden', topic !== null);
+        app.querySelector('[data-chat-intro-help]')?.classList.toggle('hidden', topic !== null);
         topicOptions?.classList.toggle('hidden', topic !== null);
-
-        topicPanels.forEach((panel) => {
-            panel.classList.toggle('hidden', panel.dataset.chatTopicPanel !== topic);
-        });
+        topicPanel?.classList.toggle('hidden', topic === null);
+        const menu = serviceMenus[topic];
+        renderTopicItems(topicPanel?.querySelector('[data-chat-menu-items]'), menu);
+        renderTopicItems(conversationMenuItems, menu);
+        if (conversationMenuTitle) conversationMenuTitle.textContent = menu ? `Pilihan topik ${menu.title}` : '';
+        if (topicPanel) topicPanel.querySelector('[data-chat-menu-title]').textContent = menu ? `Informasi ${menu.title}` : '';
+        conversationMenu?.classList.toggle('hidden', !topic || !state.allowed || messagesSection.classList.contains('hidden'));
+        emptyState.scrollTop = 0;
 
         if (topic !== null) {
             input.placeholder = topic === 'wopps'
-                ? 'Tanyakan informasi tentang WOPPS...'
-                : 'Tanyakan informasi tentang Magang / PKL...';
+                ? 'Ketik nomor menu atau pertanyaan tentang WOPPS...'
+                : 'Ketik nomor menu atau pertanyaan tentang Magang / KP / PKL...';
         } else {
-            input.placeholder = state.allowed ? 'Tanyakan informasi tentang layanan DKP...' : 'Pilih layanan di atas untuk mulai bertanya...';
+            input.placeholder = state.allowed ? 'Ketik 1 untuk Magang, 2 untuk WOPPS, atau pertanyaan Anda...' : 'Pilih layanan di atas untuk mulai bertanya...';
         }
     };
 
@@ -552,6 +586,7 @@ const initializeChatbot = () => {
         state.lastQuestion = null;
         messageList.innerHTML = '';
         setConversationVisible(false);
+        if (conversationMenu) conversationMenu.open = false;
         input.value = '';
         selectTopic(null);
         clearError();
@@ -607,6 +642,7 @@ const initializeChatbot = () => {
         if (!state.allowed) {
             historyLoading?.classList.add('hidden');
             historyEmpty?.classList.remove('hidden');
+            historyList.replaceChildren();
             return;
         }
         try {
@@ -621,6 +657,7 @@ const initializeChatbot = () => {
     };
 
     const loadConversation = async (conversationId) => {
+        if (state.submitting || state.selectingService || !state.allowed) return;
         clearError();
 
         try {
@@ -707,7 +744,7 @@ const initializeChatbot = () => {
 
     form.addEventListener('submit', (event) => {
         event.preventDefault();
-        sendQuestion(input.value);
+        submitInput(input.value);
     });
 
     input.addEventListener('input', updateInputState);
@@ -718,8 +755,24 @@ const initializeChatbot = () => {
         }
     });
 
-    app.querySelectorAll('[data-chat-suggested]').forEach((button) => {
-        button.addEventListener('click', () => sendQuestion(button.dataset.chatSuggested ?? ''));
+    const submitInput = (value) => {
+        if (state.submitting || state.selectingService || !state.allowed) return;
+        const command = resolveMenuCommand(value, state.topic);
+        if (command.type === 'service') {
+            chooseService(command.topic);
+        } else if (command.type === 'question') {
+            sendQuestion(command.question);
+        } else {
+            showError(command.message);
+        }
+    };
+
+    app.addEventListener('click', (event) => {
+        const button = event.target.closest('[data-chat-menu-question]');
+        if (button && !button.disabled) {
+            if (conversationMenu) conversationMenu.open = false;
+            sendQuestion(button.dataset.chatMenuQuestion);
+        }
     });
 
     const guestbookModal = initializeGuestbookModal(app, request, async () => {
@@ -734,9 +787,11 @@ const initializeChatbot = () => {
     const chooseService = async (topic) => {
         if (state.selectingService || state.submitting) return;
         if (app.dataset.chatGuest !== 'true') {
+            resetConversation();
             selectTopic(topic);
             return;
         }
+        const previouslyAllowed = state.allowed;
         state.selectingService = true;
         state.allowed = false;
         updateInputState();
@@ -745,16 +800,18 @@ const initializeChatbot = () => {
             const payload = await request(app.dataset.serviceChoiceUrl, {
                 method: 'POST', body: JSON.stringify({ service: topic === null ? 'none' : (topic === 'wopps' ? 'wopps' : 'magang_pkl') }),
             });
+            state.allowed = payload.allowed === true;
             if (payload.redirect) {
+                resetConversation();
                 if (guestbookModal) await guestbookModal.open();
                 else window.location.assign(payload.redirect);
                 return;
             }
-            state.allowed = payload.allowed;
             resetConversation();
             selectTopic(topic);
             await loadHistory();
         } catch (error) {
+            state.allowed = previouslyAllowed;
             showError(error.message);
         } finally {
             state.selectingService = false;
@@ -772,7 +829,7 @@ const initializeChatbot = () => {
         });
     });
 
-    newChatButton?.addEventListener('click', resetConversation);
+    newChatButton?.addEventListener('click', () => chooseService(null));
     sidebarOpenButton?.addEventListener('click', () => {
         if (sidebarVisible) {
             closeSidebar(true);
@@ -796,7 +853,7 @@ const initializeChatbot = () => {
     const initialQuestion = new URLSearchParams(window.location.search).get('q');
 
     if (initialQuestion && initialQuestion.trim() !== '') {
-        window.setTimeout(() => sendQuestion(initialQuestion), 150);
+        window.setTimeout(() => submitInput(initialQuestion), 150);
     }
 };
 

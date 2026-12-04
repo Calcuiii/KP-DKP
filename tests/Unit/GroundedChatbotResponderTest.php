@@ -106,6 +106,40 @@ final class GroundedChatbotResponderTest extends TestCase
         }
     }
 
+    public function test_the_reported_registration_question_uses_the_approved_flow_with_or_without_slash_spaces(): void
+    {
+        Http::preventStrayRequests();
+        foreach ([
+            'Bagaimana alur pendaftaran Magang/PKL?',
+            'Bagaimana alur pendaftaran Magang / PKL?',
+            'Bagaimana alur pengajuan Magang/PKL?',
+        ] as $question) {
+            $result = app(GroundedChatbotResponder::class)->answer($question);
+            self::assertSame('success', $result['status']);
+            self::assertStringContainsString('2. Koordinasi ketersediaan kuota', $result['answer']);
+            self::assertStringContainsString('10. Peserta mengisi Form Selesai', $result['answer']);
+            self::assertStringNotContainsString('**Ruang Lingkup**', $result['answer']);
+            self::assertLessThan(1500, mb_strlen($result['answer']));
+        }
+        Http::assertNothingSent();
+    }
+
+    public function test_the_completion_menu_returns_a_focused_answer_without_a_new_certificate_request(): void
+    {
+        Http::preventStrayRequests();
+        $result = app(GroundedChatbotResponder::class)->answer('Bagaimana laporan dan penyelesaian kegiatan Magang / PKL?');
+
+        self::assertSame('success', $result['status']);
+        self::assertStringContainsString('format kampus atau sekolah asal', $result['answer']);
+        self::assertStringContainsString('https://bit.ly/SelesaiMagangPKL-SM', $result['answer']);
+        self::assertStringContainsString('https://bit.ly/SelesaiMagangPKL-PT', $result['answer']);
+        self::assertStringContainsString('Surat Permohonan awal', $result['answer']);
+        self::assertStringContainsString('bukan diajukan sebagai permohonan baru', $result['answer']);
+        self::assertStringNotContainsString('**Ruang Lingkup**', $result['answer']);
+        self::assertNotEmpty($result['sources']);
+        Http::assertNothingSent();
+    }
+
     public function test_it_answers_common_variations_about_request_letter_contents(): void
     {
         foreach ([

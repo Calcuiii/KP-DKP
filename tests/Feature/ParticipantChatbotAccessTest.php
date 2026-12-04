@@ -36,4 +36,17 @@ class ParticipantChatbotAccessTest extends TestCase
         auth('peserta')->logout();
         $this->actingAs(User::factory()->create(), 'web')->get(route('chatbot'))->assertOk();
     }
+
+    public function test_returning_to_the_menu_does_not_require_guestbook_from_a_logged_in_participant(): void
+    {
+        $this->mock(GoogleGuestbookReader::class)->shouldNotReceive('hasResponse');
+        $this->actingAs(Participant::factory()->create(), 'peserta')
+            ->postJson(route('chatbot.service.store'), ['service' => 'none'])
+            ->assertOk()->assertJsonPath('allowed', true);
+
+        $this->postJson(route('chatbot.api.messages.send'), [
+            'session_key' => (string) Str::uuid(),
+            'message' => 'Bagaimana alur pendaftaran Magang/PKL?',
+        ])->assertCreated()->assertJsonPath('data.message.status', 'success');
+    }
 }
