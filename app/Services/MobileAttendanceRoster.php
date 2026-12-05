@@ -8,11 +8,13 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Daftar peserta magang dan status presensinya untuk satu tanggal (Asia/Jakarta).
- * Status dihitung di server: onTime, late, notCheckedIn. SI-MELAYUR belum
- * memiliki data izin/sakit, sehingga status izin tidak pernah dihasilkan.
+ * Status dihitung di server: onTime, late, permission (izin/sakit tercatat
+ * dan belum presensi masuk), notCheckedIn.
  */
 final class MobileAttendanceRoster
 {
+    public function __construct(private MobileLeaveRequests $leaves) {}
+
     public const ZONE = 'Asia/Jakarta';
 
     private const ACTIVITIES = [ParticipantApplication::SERVICE_MAGANG_PKL => 'Magang / PKL'];
@@ -21,6 +23,7 @@ final class MobileAttendanceRoster
     public function forDate(string $day): array
     {
         $records = DB::table('mobile_attendances')->where('date', $day)->get()->keyBy('application_id');
+        $leaves = $this->leaves->coveringDay($day);
 
         return ParticipantApplication::query()->with('participant')
             ->where('service_type', ParticipantApplication::SERVICE_MAGANG_PKL)
@@ -29,7 +32,9 @@ final class MobileAttendanceRoster
             // Catatan yang sudah tersimpan selalu tampil, walau status peserta sudah berubah.
             ->filter(fn (ParticipantApplication $application) => $application->participant !== null
                 && ($records->has($application->id) || $this->activeOn($application, $day)))
-            ->map(fn (ParticipantApplication $application) => $this->row($application, $records->get($application->id)))
+            ->map(fn (ParticipantApplication $application) => $this->row(
+                $application, $records->get($application->id), leave: $leaves->get($application->id),
+            ))
             ->sortBy(fn (array $row) => mb_strtolower($row['name']).'#'.$row['id'])
             ->values()
             ->all();
@@ -45,7 +50,10 @@ final class MobileAttendanceRoster
             return null;
         }
 
-        return $this->row($application, $record, withLocation: true) + [
+        $leave = DB::table('mobile_leave_requests')->where('application_id', $applicationId)
+            ->where('start_date', '<=', $day)->where('end_date', '>=', $day)->first();
+
+        return $this->row($application, $record, withLocation: true, leave: $leave) + [
             'phone' => $application->participant->phone ?: null,
             'periodStatus' => $this->periodStatus($application),
         ];
@@ -62,7 +70,7 @@ final class MobileAttendanceRoster
             'onTime' => $count('onTime'),
             'late' => $count('late'),
             'notCheckedIn' => $count('notCheckedIn'),
-            'permission' => 0,
+            'permission' => $count('permission'),
         ];
     }
 
@@ -85,7 +93,9 @@ final class MobileAttendanceRoster
             || $application->completed_at->copy()->timezone(self::ZONE)->toDateString() >= $day;
     }
 
-    private function row(ParticipantApplication $application, ?object $record, bool $withLocation = false): array
+    private function row(
+        ParticipantApplication $application, ?object $record, bool $withLocation = false, ?object $leave = null,
+    ): array
     {
         $participant = $application->participant;
         [$start, $end] = $this->period($application);
@@ -102,7 +112,8 @@ final class MobileAttendanceRoster
             'endDate' => $end,
             'checkIn' => $this->sample($in, $withLocation),
             'checkOut' => $this->sample($out, $withLocation),
-            'status' => $this->status($in),
+            'status' => $in === null && $leave !== null ? 'permission' : $this->status($in),
+            'leave' => $leave === null ? null : ['id' => (string) $leave->id, 'type' => $leave->type],
         ];
     }
 

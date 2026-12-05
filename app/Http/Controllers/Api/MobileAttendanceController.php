@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Services\AttendanceParticipantLookup;
 use App\Services\MobileAttendanceLocation;
 use App\Services\MobileGoogleIdentity;
+use App\Services\MobileLeaveRequests;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
@@ -151,7 +152,15 @@ final class MobileAttendanceController extends Controller
         $records = DB::table('mobile_attendances')->where('application_id', $access['applicationId'])
             ->orderByDesc('date')->limit(31)->get()->map($this->record(...));
 
-        return response()->json(['records' => $records, 'office' => $this->location->office()]);
+        $leaves = app(MobileLeaveRequests::class);
+
+        return response()->json([
+            'records' => $records,
+            // Hari izin/sakit ikut tampil di Riwayat peserta.
+            'leaves' => $leaves->forApplication((int) $access['applicationId'], 31)
+                ->map(fn (object $leave) => $leaves->present($leave))->values(),
+            'office' => $this->location->office(),
+        ]);
     }
 
     public function store(Request $request): JsonResponse

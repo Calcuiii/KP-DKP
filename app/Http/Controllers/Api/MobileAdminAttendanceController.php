@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Services\MobileAttendanceLocation;
 use App\Services\MobileAttendanceRoster;
+use App\Services\MobileLeaveRequests;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -35,11 +36,13 @@ final class MobileAdminAttendanceController extends Controller
             'checkInDeadline' => $this->roster->deadline(),
             'summary' => $this->roster->summary($rows),
             'participants' => $rows,
-            'permissionsTracked' => false,
+            'permissionsTracked' => true,
         ]);
     }
 
-    public function show(Request $request, int $application, MobileAttendanceLocation $location): JsonResponse
+    public function show(
+        Request $request, int $application, MobileAttendanceLocation $location, MobileLeaveRequests $leaves,
+    ): JsonResponse
     {
         $this->admin($request);
         $day = $this->day($request);
@@ -54,8 +57,9 @@ final class MobileAdminAttendanceController extends Controller
             'participant' => $row,
             'placement' => null,
             'supervisor' => null,
-            'permissions' => [],
-            'permissionsTracked' => false,
+            'permissions' => $leaves->forApplication($application, 20)
+                ->map(fn (object $leave) => $leaves->present($leave))->values(),
+            'permissionsTracked' => true,
             'office' => $location->office(),
         ]);
     }
@@ -80,7 +84,10 @@ final class MobileAdminAttendanceController extends Controller
         $this->adminAccess($user);
         $day = $this->day($request);
         $rows = $this->roster->forDate($day);
-        $labels = ['onTime' => 'Tepat waktu', 'late' => 'Terlambat', 'notCheckedIn' => 'Belum masuk'];
+        $labels = [
+            'onTime' => 'Tepat waktu', 'late' => 'Terlambat', 'notCheckedIn' => 'Belum masuk',
+            'permission' => 'Izin/Sakit',
+        ];
         $time = fn (?array $sample) => $sample
             ? CarbonImmutable::parse($sample['at'])->timezone(MobileAttendanceRoster::ZONE)->format('H:i') : '';
         // Cegah formula spreadsheet dari data teks bebas.

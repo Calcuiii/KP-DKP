@@ -72,7 +72,7 @@ class MobileAdminAttendanceApiTest extends TestCase
         $response = $this->withToken($this->admin())->getJson('/api/mobile/admin/attendance')->assertOk()
             ->assertJsonPath('date', '2026-12-03')
             ->assertJsonPath('checkInDeadline', '07:30')
-            ->assertJsonPath('permissionsTracked', false)
+            ->assertJsonPath('permissionsTracked', true)
             ->assertJsonPath('summary', [
                 'total' => 3, 'checkedIn' => 2, 'onTime' => 1, 'late' => 1, 'notCheckedIn' => 1, 'permission' => 0,
             ])
