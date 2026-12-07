@@ -47,13 +47,13 @@
 
         <div class="relative mx-auto w-full max-w-xl">
             {{-- Logo instansi: Pemprov Jawa Timur & DKP Jatim --}}
-            <div class="mb-4 flex items-center justify-center gap-4 lg:justify-start">
-                <img src="{{ asset('images/brand/pemprov-jatim.png') }}" alt="Logo Pemerintah Provinsi Jawa Timur" width="127" height="180" class="h-14 w-auto">
-                <img src="{{ asset('images/brand/dkp-jatim-wordmark.png') }}" alt="Logo Dinas Kelautan dan Perikanan Provinsi Jawa Timur" width="360" height="229" class="h-9 w-auto">
-                <span class="h-10 w-px bg-border" aria-hidden="true"></span>
+            <div class="mb-5 flex items-center justify-center gap-4 sm:gap-5 lg:justify-start">
+                <img src="{{ asset('images/brand/pemprov-jatim.png') }}" alt="Logo Pemerintah Provinsi Jawa Timur" width="127" height="180" class="h-16 w-auto sm:h-20 lg:h-24">
+                <img src="{{ asset('images/brand/dkp-jatim-wordmark.png') }}" alt="Logo Dinas Kelautan dan Perikanan Provinsi Jawa Timur" width="360" height="229" class="h-11 w-auto sm:h-14 lg:h-16">
+                <span class="h-12 w-px bg-border sm:h-16" aria-hidden="true"></span>
                 <div class="leading-tight">
-                    <p class="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Pemerintah Provinsi Jawa Timur</p>
-                    <p class="text-sm font-bold text-navy">Dinas Kelautan dan Perikanan</p>
+                    <p class="text-xs font-semibold uppercase tracking-wider text-muted-foreground sm:text-sm">Pemerintah Provinsi Jawa Timur</p>
+                    <p class="mt-0.5 text-base font-bold text-navy sm:text-lg lg:text-xl">Dinas Kelautan dan Perikanan</p>
                 </div>
             </div>
 
