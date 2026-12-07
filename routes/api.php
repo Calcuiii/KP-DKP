@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\MobileAdminAttendanceController;
+use App\Http\Controllers\Api\MobileAdminOfficeController;
 use App\Http\Controllers\Api\MobileAttendanceController;
 use App\Http\Controllers\Api\MobileLeaveController;
 use App\Http\Controllers\Api\VerifyAttendanceParticipantController;
@@ -23,6 +24,10 @@ Route::prefix('mobile')->group(function (): void {
         Route::get('/admin/attendance/{application}', [MobileAdminAttendanceController::class, 'show'])
             ->whereNumber('application');
         Route::post('/admin/attendance/export', [MobileAdminAttendanceController::class, 'exportLink']);
+
+        Route::get('/admin/office', [MobileAdminOfficeController::class, 'show']);
+        Route::match(['put', 'post'], '/admin/office', [MobileAdminOfficeController::class, 'activate'])
+            ->middleware('throttle:20,1,mobile-admin-office');
 
         Route::get('/leave', [MobileLeaveController::class, 'index']);
         Route::post('/leave', [MobileLeaveController::class, 'store'])->middleware('throttle:20,1,mobile-leave');

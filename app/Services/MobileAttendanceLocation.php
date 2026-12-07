@@ -2,8 +2,10 @@
 
 namespace App\Services;
 
+use App\Models\AttendanceOfficeSetting;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Exceptions\HttpResponseException;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * Aturan lokasi presensi mobile. Presensi diterima bila akurasi GPS ≤ batas
@@ -23,11 +25,68 @@ final class MobileAttendanceLocation
 
     public const MAX_CLOCK_SKEW_MS = 15000;
 
+    private ?bool $hasTable = null;
+
+    /** Area yang berlaku untuk peserta; null bila belum disiapkan. */
     public function office(): ?array
     {
+        return $this->current()['office'];
+    }
+
+    /**
+     * Sumber area presensi:
+     * - 'database': admin sudah mengaktifkan area dari aplikasi; .env tidak dipakai
+     *   lagi kecuali batas akurasi GPS (ATTENDANCE_OFFICE_MAX_ACCURACY_METERS).
+     * - 'env': belum ada area di database, konfigurasi .env lama tetap dipakai.
+     * - 'none': keduanya tidak memberi area yang valid.
+     *
+     * @return array{source: string, office: ?array, setting: ?AttendanceOfficeSetting}
+     */
+    public function current(): array
+    {
+        $setting = $this->setting();
+        if ($setting !== null) {
+            return ['source' => 'database', 'setting' => $setting, 'office' => $this->area([
+                'latitude' => $setting->latitude,
+                'longitude' => $setting->longitude,
+                'radius_meters' => $setting->radius_meters,
+                'max_accuracy_meters' => $this->maxAccuracy(),
+            ], $setting->name, $setting->address)];
+        }
+        $office = $this->envOffice();
+
+        return ['source' => $office === null ? 'none' : 'env', 'setting' => null, 'office' => $office];
+    }
+
+    public function setting(): ?AttendanceOfficeSetting
+    {
+        // Sebelum migrasi dijalankan, perilaku lama (.env) tetap dipakai.
+        $this->hasTable ??= Schema::hasTable('attendance_office_settings');
+
+        return $this->hasTable ? AttendanceOfficeSetting::query()->orderBy('id')->first() : null;
+    }
+
+    /** Batas akurasi GPS dari .env; null bila belum diisi atau tidak valid. */
+    public function maxAccuracy(): ?float
+    {
+        $value = config('attendance.mobile.office.max_accuracy_meters');
+
+        return $this->inRange($value, 1, 1000) ? (float) $value : null;
+    }
+
+    private function envOffice(): ?array
+    {
         $office = config('attendance.mobile.office');
-        if (! $office['active']
-            || ! $this->inRange($office['latitude'], -90, 90)
+        if (! $office['active']) {
+            return null;
+        }
+
+        return $this->area($office, AttendanceOfficeSetting::DEFAULT_NAME, null);
+    }
+
+    private function area(array $office, string $name, ?string $address): ?array
+    {
+        if (! $this->inRange($office['latitude'], -90, 90)
             || ! $this->inRange($office['longitude'], -180, 180)
             || ! $this->inRange($office['radius_meters'], 1, 5000)
             || ! $this->inRange($office['max_accuracy_meters'], 1, 1000)) {
@@ -39,6 +98,9 @@ final class MobileAttendanceLocation
             'longitude' => (float) $office['longitude'],
             'radiusMeters' => (float) $office['radius_meters'],
             'maxAccuracyMeters' => (float) $office['max_accuracy_meters'],
+            // Tambahan untuk ditampilkan aplikasi; klien lama mengabaikannya.
+            'name' => $name,
+            'address' => $address,
         ];
     }
 
