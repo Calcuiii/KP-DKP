@@ -1,0 +1,10 @@
+#si-melayur-footer .pb-8 { padding-bottom: 2rem; }
+#si-melayur-footer .gap-y-10 { row-gap: 2.5rem; }
+#si-melayur-footer .col-span-2 { grid-column: span 2 / span 2; }
+#si-melayur-footer .mt-12 { margin-top: 3rem; }
+
+@media (width >= 64rem) {
+    #si-melayur-footer .lg\:grid-cols-\[2fr_1fr_1fr\] { grid-template-columns: 2fr 1fr 1fr; }
+    #si-melayur-footer .lg\:gap-12 { gap: 3rem; }
+    #si-melayur-footer .lg\:col-span-1 { grid-column: span 1 / span 1; }
+}

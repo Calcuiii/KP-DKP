@@ -1,0 +1,13 @@
+@media (width >= 40rem) {
+    #beranda .hero-institution.sm\:gap-5 { gap: 1.25rem; }
+    #beranda .hero-institution .sm\:h-20 { height: 5rem; }
+    #beranda .hero-institution .sm\:h-14 { height: 3.5rem; }
+    #beranda .hero-institution .sm\:h-16 { height: 4rem; }
+}
+
+@media (width >= 64rem) {
+    #beranda .hero-institution.lg\:justify-start { justify-content: flex-start; }
+    #beranda .hero-institution .lg\:h-24 { height: 6rem; }
+    #beranda .hero-institution .lg\:h-16 { height: 4rem; }
+    #beranda .hero-institution .lg\:text-xl { font-size: 1.25rem; line-height: 1.75rem; }
+}
