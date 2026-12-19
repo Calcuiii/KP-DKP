@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\DB;
  */
 final class MobileAttendanceRoster
 {
-    public function __construct(private MobileLeaveRequests $leaves) {}
+    public function __construct(private MobileLeaveRequests $leaves, private MobileAttendanceSchedule $schedule) {}
 
     public const ZONE = 'Asia/Jakarta';
 
@@ -76,9 +76,7 @@ final class MobileAttendanceRoster
 
     public function deadline(): string
     {
-        $deadline = (string) config('attendance.mobile.check_in_deadline');
-
-        return preg_match('/\A([01]\d|2[0-3]):[0-5]\d\z/', $deadline) ? $deadline : '07:30';
+        return $this->schedule->current()['checkInDeadline'];
     }
 
     public function activeOn(ParticipantApplication $application, string $day): bool
@@ -123,7 +121,9 @@ final class MobileAttendanceRoster
             return 'notCheckedIn';
         }
 
-        return CarbonImmutable::parse($checkIn['at'])->timezone(self::ZONE)->format('H:i') > $this->deadline()
+        $deadline = $checkIn['checkInDeadline'] ?? MobileAttendanceSchedule::originalDeadline();
+
+        return CarbonImmutable::parse($checkIn['at'])->timezone(self::ZONE)->format('H:i') > $deadline
             ? 'late' : 'onTime';
     }
 

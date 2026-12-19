@@ -8,6 +8,7 @@ use App\Models\User;
 use Carbon\CarbonImmutable;
 use Firebase\JWT\JWT;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
@@ -94,6 +95,20 @@ class MobileAdminAttendanceApiTest extends TestCase
         $this->assertNull($rows['belum@example.test']['checkIn']);
     }
 
+    public function test_roster_marks_arrivals_late_from_0731_wib(): void
+    {
+        $this->participant('pagi@example.test', 'A', null);
+        $this->participant('siang@example.test', 'B', null);
+        $this->travelTo(CarbonImmutable::parse('2026-12-03 07:30:59', 'Asia/Jakarta'));
+        $this->checkIn($this->tokenFor('pagi@example.test'));
+        $this->travelTo(CarbonImmutable::parse('2026-12-03 07:31:00', 'Asia/Jakarta'));
+        $this->checkIn($this->tokenFor('siang@example.test'));
+
+        $this->withToken($this->admin())->getJson('/api/mobile/admin/attendance')->assertOk()
+            ->assertJsonPath('participants.0.status', 'onTime')
+            ->assertJsonPath('participants.1.status', 'late');
+    }
+
     public function test_detail_uses_the_same_si_melayur_record_as_the_participant_login(): void
     {
         $application = $this->participant('tepat@example.test', 'Ayu Tepat', 'Universitas Uji');
@@ -121,11 +136,11 @@ class MobileAdminAttendanceApiTest extends TestCase
 
     public function test_previous_dates_and_deadline_configuration(): void
     {
+        config(['attendance.mobile.check_in_deadline' => '07:15']);
         $this->participant('tepat@example.test', 'Ayu Tepat', null);
         $this->checkIn($this->tokenFor('tepat@example.test'));
         $admin = $this->admin();
 
-        config(['attendance.mobile.check_in_deadline' => '07:15']);
         $this->withToken($admin)->getJson('/api/mobile/admin/attendance?date=2026-12-03')->assertOk()
             ->assertJsonPath('participants.0.status', 'late')->assertJsonPath('checkInDeadline', '07:15');
 
@@ -145,31 +160,173 @@ class MobileAdminAttendanceApiTest extends TestCase
         $participantToken = $this->tokenFor('tepat@example.test');
 
         $this->getJson('/api/mobile/admin/attendance')->assertUnauthorized();
+        $this->getJson('/api/mobile/admin/schedule')->assertUnauthorized();
+        $this->putJson('/api/mobile/admin/schedule')->assertUnauthorized();
+        $this->withToken($participantToken)->getJson('/api/mobile/admin/schedule')->assertForbidden();
+        $this->withToken($participantToken)->putJson('/api/mobile/admin/schedule')->assertForbidden();
         $this->withToken($participantToken)->getJson('/api/mobile/admin/attendance')->assertForbidden();
         $this->withToken($participantToken)->postJson('/api/mobile/admin/attendance/export')->assertForbidden();
 
         $token = $this->admin();
         User::query()->where('email', 'pj.uji@example.test')->update(['status' => 'Nonaktif']);
         $this->withToken($token)->getJson('/api/mobile/admin/attendance')->assertForbidden();
+        $this->withToken($token)->putJson('/api/mobile/admin/schedule')->assertForbidden();
+        $this->assertDatabaseCount('mobile_attendance_schedules', 0);
     }
 
-    public function test_csv_export_uses_a_short_lived_signed_link(): void
+    public function test_schedule_changes_apply_immediately_without_reclassifying_prior_attendance(): void
+    {
+        $this->participant('awal@example.test', 'Ayu', null);
+        $this->participant('baru@example.test', 'Budi', null);
+        $first = $this->tokenFor('awal@example.test');
+        $second = $this->tokenFor('baru@example.test');
+        $this->checkIn($first);
+        $admin = $this->admin();
+        $schedule = $this->withToken($admin)->getJson('/api/mobile/admin/schedule')
+            ->assertOk()->assertJsonPath('schedule.revision', 0)
+            ->assertJsonPath('schedule.checkOutOpens', '15:30')->json('schedule');
+
+        $schedule['checkInOpens'] = '06:00';
+        $schedule['checkInDeadline'] = '07:15';
+        $schedule['checkOutOpens'] = '16:00';
+        $schedule['checkOutCloses'] = '17:00';
+        $this->withToken($admin)->putJson('/api/mobile/admin/schedule', $schedule)
+            ->assertOk()->assertJsonPath('schedule.revision', 1);
+        $this->withToken($first)->getJson('/api/mobile/attendance')->assertOk()
+            ->assertJsonPath('schedule.checkOutOpens', '16:00')
+            ->assertJsonPath('office.checkInDeadline', '07:15')
+            ->assertJsonPath('records.0.checkInDeadline', '07:30');
+        $this->checkIn($second);
+        $this->withToken($admin)->getJson('/api/mobile/admin/attendance')->assertOk()
+            ->assertJsonPath('participants.0.status', 'onTime')->assertJsonPath('participants.1.status', 'late');
+        $link = $this->withToken($admin)->postJson('/api/mobile/admin/attendance/export')->assertOk()->json('url');
+        $sheet = $this->excelSheet($link, 10);
+        $this->assertSame('Tepat waktu', $this->cell($sheet, 'F9'));
+        $this->assertSame('Terlambat', $this->cell($sheet, 'F10'));
+        $this->assertSame('1', $this->cell($sheet, 'F6'));
+
+        $this->travelTo(CarbonImmutable::parse('2026-12-03 15:59:59', 'Asia/Jakarta'));
+        $this->withToken($first)->postJson('/api/mobile/attendance', ['stage' => 'checkOut'])
+            ->assertUnprocessable()->assertJsonPath('code', 'CHECK_OUT_NOT_OPEN');
+        $this->travel(1)->second();
+        $this->checkIn($first, 'checkOut');
+        $this->travelTo(CarbonImmutable::parse('2026-12-03 17:01:00', 'Asia/Jakarta'));
+        $this->withToken($second)->postJson('/api/mobile/attendance', ['stage' => 'checkOut'])
+            ->assertUnprocessable()->assertJsonPath('code', 'CHECK_OUT_CLOSED');
+    }
+
+    public function test_invalid_stale_and_retried_schedule_updates(): void
+    {
+        $admin = $this->admin();
+        $url = '/api/mobile/admin/schedule';
+        $hours = $this->withToken($admin)->getJson($url)->assertOk()->json('schedule');
+        foreach ([
+            ['checkInOpens' => '24:00'], ['checkInOpens' => '07:31'], ['checkInDeadline' => '15:30'],
+            ['checkOutCloses' => '15:29'], ['checkOutOpens' => '15.30'], ['revision' => null],
+        ] as $invalid) {
+            $this->withToken($admin)->putJson($url, $invalid + $hours)->assertUnprocessable();
+        }
+        $this->assertDatabaseCount('mobile_attendance_schedules', 0);
+        $hours['checkInOpens'] = '05:15';
+        $this->withToken($admin)->putJson($url, $hours)->assertOk();
+        $this->withToken($admin)->putJson($url, $hours)->assertOk()->assertJsonPath('schedule.revision', 1);
+        $this->withToken($admin)->putJson($url, ['checkInOpens' => '05:20'] + $hours)
+            ->assertConflict()->assertJsonPath('code', 'SCHEDULE_CHANGED');
+        $this->assertDatabaseCount('mobile_attendance_schedules', 1);
+        $this->assertDatabaseHas('mobile_attendance_schedules', [
+            'check_in_opens' => '05:15', 'activated_by' => User::where('email', 'pj.uji@example.test')->value('id'),
+        ]);
+    }
+
+    public function test_excel_export_uses_a_short_lived_signed_link(): void
     {
         $this->participant('tepat@example.test', '=Ayu Tepat', 'Universitas Uji');
         $this->checkIn($this->tokenFor('tepat@example.test'));
 
         $link = $this->withToken($this->admin())->postJson('/api/mobile/admin/attendance/export?date=2026-12-03')
-            ->assertOk()->assertJsonPath('filename', 'presensi-2026-12-03.csv')->json('url');
+            ->assertOk()->assertJsonPath('filename', 'Rekap-Presensi-DKP-2026-12-03.xlsx')->json('url');
 
-        $csv = $this->get($link)->assertOk()->assertHeader('Content-Type', 'text/csv; charset=UTF-8')->streamedContent();
-        $this->assertStringContainsString('Tanggal,Nama,Email,Institusi,Kegiatan,Masuk,Keluar,Status', $csv);
-        $this->assertStringContainsString('2026-12-03,"\'=Ayu Tepat",tepat@example.test,"Universitas Uji","Magang / PKL",07:27,,"Tepat waktu"', $csv);
+        $sheet = $this->excelSheet($link);
+        $this->assertSame('=Ayu Tepat', $this->cell($sheet, 'C9'));
+        $this->assertSame('inlineStr', (string) $sheet->xpath('//s:c[@r="C9"]')[0]['t']);
+        $this->assertEmpty($sheet->xpath('//s:row[@r="9"]//s:f'));
+        $this->assertSame('tepat@example.test', $this->cell($sheet, 'L9'));
+        $this->assertEqualsWithDelta(447 / 1440, (float) $this->cell($sheet, 'E9'), 0.00000001);
+        $this->assertSame('Belum tercatat', $this->cell($sheet, 'H9'));
+        $this->assertSame('1', $this->cell($sheet, 'J6'));
 
         $this->get(str_replace('date=2026-12-03', 'date=2026-12-02', $link))->assertForbidden();
         User::query()->where('email', 'pj.uji@example.test')->update(['status' => 'Nonaktif']);
         $this->get($link)->assertForbidden();
         $this->travel(6)->minutes();
         $this->get($link)->assertForbidden();
+    }
+
+    public function test_excel_distinguishes_leave_missing_and_completed_attendance(): void
+    {
+        $this->participant('a@example.test', 'Ani & Indah', 'Kampus, Surabaya');
+        $this->participant('b@example.test', 'Budi', null);
+        foreach (['permit' => 'Citra', 'sick' => 'Dini'] as $type => $name) {
+            $record = $this->participant($type.'@example.test', $name, null);
+            DB::table('mobile_leave_requests')->insert([
+                'application_id' => $record->id, 'start_date' => '2026-12-02', 'end_date' => '2026-12-04',
+                'type' => $type, 'note' => 'catatan privat',
+            ]);
+        }
+        $token = $this->tokenFor('a@example.test');
+        $this->checkIn($token);
+        $this->travelTo(CarbonImmutable::parse('2026-12-03 15:37:00', 'Asia/Jakarta'));
+        $this->checkIn($token, 'checkOut');
+        $url = $this->withToken($this->admin())->postJson('/api/mobile/admin/attendance/export')->assertOk()->json('url');
+        $sheet = $this->excelSheet($url, 12);
+        $this->assertSame('Ani & Indah', $this->cell($sheet, 'C9'));
+        $this->assertSame('Kampus, Surabaya', $this->cell($sheet, 'J9'));
+        $this->assertSame('Tercatat', $this->cell($sheet, 'H9'));
+        $this->assertEqualsWithDelta(937 / 1440, (float) $this->cell($sheet, 'G9'), 0.00000001);
+        $this->assertSame('Belum presensi masuk', $this->cell($sheet, 'D10'));
+        $this->assertSame('Izin', $this->cell($sheet, 'D11'));
+        $this->assertSame('Sakit', $this->cell($sheet, 'D12'));
+        $this->assertSame('—', $this->cell($sheet, 'H12'));
+        $this->assertStringNotContainsString('catatan privat', $sheet->asXML());
+        $this->assertSame(['4', '1', '1', '0', '1', '1', '1', '0'], array_map(fn ($c) => $this->cell($sheet, $c.'6'), range('C', 'J')));
+    }
+
+    public function test_excel_with_no_participants_has_headers_and_zero_totals(): void
+    {
+        $url = $this->withToken($this->admin())->postJson('/api/mobile/admin/attendance/export')->assertOk()->json('url');
+        $sheet = $this->excelSheet($url);
+        $this->assertSame('0', $this->cell($sheet, 'C6'));
+        $this->assertSame('Tidak ada peserta pada tanggal ini.', $this->cell($sheet, 'B7'));
+        $this->assertSame('Jam masuk (WIB)', $this->cell($sheet, 'E8'));
+    }
+
+    private function excelSheet(string $url, int $last = 9): \SimpleXMLElement
+    {
+        $bytes = $this->get($url)->assertOk()->assertDownload('Rekap-Presensi-DKP-2026-12-03.xlsx')
+            ->assertHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')->streamedContent();
+        $path = tempnam(sys_get_temp_dir(), 'test-rekap-');
+        $zip = new \ZipArchive;
+        try {
+            file_put_contents($path, $bytes);
+            $this->assertTrue($zip->open($path));
+            for ($i = 0; $i < $zip->numFiles; $i++) {
+                $this->assertNotFalse(simplexml_load_string($zip->getFromIndex($i)));
+            }
+            $table = simplexml_load_string($zip->getFromName('xl/tables/table1.xml'));
+            $this->assertSame('B8:L'.$last, (string) $table->autoFilter['ref']);
+            $sheet = simplexml_load_string($zip->getFromName('xl/worksheets/sheet1.xml'));
+            $sheet->registerXPathNamespace('s', 'http://schemas.openxmlformats.org/spreadsheetml/2006/main');
+
+            return $sheet;
+        } finally {
+            $zip->close();
+            unlink($path);
+        }
+    }
+
+    private function cell(\SimpleXMLElement $sheet, string $address): string
+    {
+        return (string) $sheet->xpath('//s:c[@r="'.$address.'"]//s:t | //s:c[@r="'.$address.'"]/s:v')[0];
     }
 
     private function participant(string $email, string $name, ?string $institution, array $overrides = []): ParticipantApplication

@@ -9,6 +9,8 @@ use App\Models\ParticipantApplication;
 use App\Models\User;
 use App\Services\AttendanceParticipantLookup;
 use App\Services\MobileAttendanceLocation;
+use App\Services\MobileAttendanceRoster;
+use App\Services\MobileAttendanceSchedule;
 use App\Services\MobileGoogleIdentity;
 use App\Services\MobileLeaveRequests;
 use Carbon\CarbonImmutable;
@@ -27,6 +29,7 @@ final class MobileAttendanceController extends Controller
     public function __construct(
         private AttendanceParticipantLookup $participants,
         private MobileAttendanceLocation $location,
+        private MobileAttendanceSchedule $schedule,
     ) {}
 
     public function login(Request $request, MobileGoogleIdentity $google): JsonResponse
@@ -148,18 +151,23 @@ final class MobileAttendanceController extends Controller
             ]);
         }
 
-        $access = $this->participantAccess($actor);
+        $now = CarbonImmutable::now(MobileAttendanceRoster::ZONE);
+        $access = $this->participantAccess($actor, $now->toDateString());
         $records = DB::table('mobile_attendances')->where('application_id', $access['applicationId'])
             ->orderByDesc('date')->limit(31)->get()->map($this->record(...));
 
         $leaves = app(MobileLeaveRequests::class);
+        $office = $this->location->office();
+        $hours = $this->schedule->current();
 
         return response()->json([
+            'serverTime' => $now->toIso8601String(),
             'records' => $records,
             // Hari izin/sakit ikut tampil di Riwayat peserta.
             'leaves' => $leaves->forApplication((int) $access['applicationId'], 31)
                 ->map(fn (object $leave) => $leaves->present($leave))->values(),
-            'office' => $this->location->office(),
+            'schedule' => $hours,
+            'office' => $office === null ? null : $office + $hours,
         ]);
     }
 
@@ -171,7 +179,7 @@ final class MobileAttendanceController extends Controller
         }
         $input = $request->validate(['stage' => ['required', 'in:checkIn,checkOut']]);
         $stage = $input['stage'] === 'checkIn' ? 'check_in' : 'check_out';
-        $now = CarbonImmutable::now('Asia/Jakarta');
+        $now = CarbonImmutable::now(MobileAttendanceRoster::ZONE);
         $day = $now->toDateString();
         $access = $this->participantAccess($actor, $day);
         $record = DB::transaction(function () use ($request, $actor, $access, $stage, $now, $day): array {
@@ -190,7 +198,11 @@ final class MobileAttendanceController extends Controller
                 $this->fail('Lakukan presensi masuk terlebih dahulu.', 409);
             }
 
+            $hours = $this->schedule->forAttendance($stage, $now);
             $sample = $this->location->sample($request->only(['latitude', 'longitude', 'accuracy', 'isMocked', 'capturedAt']), $now);
+            if ($stage === 'check_in') {
+                $sample['checkInDeadline'] = $hours['checkInDeadline'];
+            }
             $payload = [$stage => json_encode($sample, JSON_THROW_ON_ERROR)];
             if ($record === null) {
                 DB::table('mobile_attendances')->insert($key + $payload);
@@ -240,6 +252,7 @@ final class MobileAttendanceController extends Controller
             'uid' => (string) $row->application_id,
             'name' => $row->participant_name ?? null,
             'checkIn' => ['at' => $in['at']],
+            'checkInDeadline' => $in['checkInDeadline'] ?? MobileAttendanceSchedule::originalDeadline(),
             'checkOut' => $out === null ? null : ['at' => $out['at']],
         ];
     }

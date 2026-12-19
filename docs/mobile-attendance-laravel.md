@@ -28,6 +28,19 @@ Endpoint berikut hanya menerima token sesi akun admin/superadmin aktif:
 
 - GET /api/mobile/admin/attendance?date=YYYY-MM-DD: peserta magang yang aktif pada tanggal itu, jam masuk/keluar, status, dan jumlah per status. Tanpa date berarti hari ini (Asia/Jakarta). Catatan yang sudah tersimpan selalu ikut tampil walau status peserta berubah.
 - GET /api/mobile/admin/attendance/{id}?date=YYYY-MM-DD: detail satu pendaftaran magang beserta koordinat, akurasi, dan jarak lokasi presensi.
-- POST /api/mobile/admin/attendance/export?date=YYYY-MM-DD: tautan unduhan CSV bertanda tangan yang berlaku 5 menit.
+- POST /api/mobile/admin/attendance/export?date=YYYY-MM-DD menghasilkan tautan unduhan Excel (.xlsx) bertanda tangan selama 5 menit. Server memerlukan ekstensi PHP ZIP. Rekap mencakup semua peserta pada tanggal pilihan meskipun pencarian atau filter layar aktif. Jam mengikuti WIB. Izin dan sakit dibedakan tanpa menyertakan alasan atau bukti pribadi.
 
-Status dihitung server: tepat waktu bila masuk paling lambat menit ATTENDANCE_CHECK_IN_DEADLINE (bawaan 07:30 WIB), terlambat bila sesudahnya, dan belum masuk bila belum ada catatan. SI-MELAYUR belum menyimpan izin/sakit, penempatan, maupun relasi PJ ke peserta bimbingan, sehingga jumlah izin/sakit selalu 0, penempatan dan PJ bernilai null, dan setiap akun admin melihat seluruh peserta.
+## Pengaturan jam presensi
+
+Jalankan migrasi `2026_12_18_000000_create_mobile_attendance_schedules_table.php` saat memasang fitur pertama kali. Admin aktif dapat membaca jadwal dengan `GET /api/mobile/admin/schedule` dan menyimpan perubahan dengan `PUT /api/mobile/admin/schedule`. Gunakan nilai `revision` yang baru dibaca dan empat jam berformat `HH:mm` dalam WIB.
+
+| Kolom | Nilai awal | Fungsi |
+| --- | --- | --- |
+| `checkInOpens` | 05:00 | Menit pertama presensi masuk |
+| `checkInDeadline` | 07:30 | Menit terakhir masuk tepat waktu, mengikuti `ATTENDANCE_CHECK_IN_DEADLINE` sebelum ada revisi |
+| `checkOutOpens` | 15:30 | Menutup presensi masuk dan membuka presensi pulang |
+| `checkOutCloses` | 18:00 | Menit terakhir presensi pulang |
+
+Keempat jam harus berurutan pada hari yang sama. Jika server mengembalikan `409 SCHEDULE_CHANGED`, baca ulang jadwal sebelum mengedit. Perubahan berlaku untuk transaksi berikutnya. Server menyimpan batas tepat waktu saat peserta masuk agar perubahan jadwal tidak mengubah status terdahulu. Catatan sebelum fitur ini memakai batas lama dari konfigurasi server.
+
+Untuk memeriksa hasil, jalankan `php artisan test --filter=Mobile` pada lingkungan uji terpisah. Pastikan rekap membedakan peserta yang sudah masuk tetapi belum pulang, peserta yang belum masuk, izin, dan sakit.

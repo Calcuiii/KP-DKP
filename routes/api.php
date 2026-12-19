@@ -24,6 +24,9 @@ Route::prefix('mobile')->group(function (): void {
         Route::get('/admin/attendance/{application}', [MobileAdminAttendanceController::class, 'show'])
             ->whereNumber('application');
         Route::post('/admin/attendance/export', [MobileAdminAttendanceController::class, 'exportLink']);
+        Route::get('/admin/schedule', [MobileAdminAttendanceController::class, 'schedule']);
+        Route::match(['put', 'post'], '/admin/schedule', [MobileAdminAttendanceController::class, 'updateSchedule'])
+            ->middleware('throttle:20,1,mobile-admin-schedule');
 
         Route::get('/admin/office', [MobileAdminOfficeController::class, 'show']);
         Route::match(['put', 'post'], '/admin/office', [MobileAdminOfficeController::class, 'activate'])
@@ -41,8 +44,8 @@ Route::prefix('mobile')->group(function (): void {
         ->whereNumber('leave')
         ->middleware(['signed', 'throttle:30,1'])
         ->name('mobile.admin.leave.download');
-    Route::get('/admin/attendance/export/{user}', [MobileAdminAttendanceController::class, 'csv'])
+    Route::get('/admin/attendance/export/{user}', [MobileAdminAttendanceController::class, 'download'])
         ->whereNumber('user')
         ->middleware(['signed', 'throttle:30,1'])
-        ->name('mobile.admin.attendance.csv');
+        ->name('mobile.admin.attendance.xlsx');
 });

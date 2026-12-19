@@ -40,6 +40,7 @@ class MobileAttendanceApiTest extends TestCase
         $this->travelTo(CarbonImmutable::parse('2026-12-03 07:27:00', 'Asia/Jakarta'));
         config([
             'attendance.mobile.google_client_id' => 'test-client.apps.googleusercontent.com',
+            'attendance.mobile.check_in_deadline' => '07:30',
             'attendance.mobile.office' => [
                 'active' => true, 'latitude' => -7.328587, 'longitude' => 112.72936,
                 'radius_meters' => 75, 'max_accuracy_meters' => 35,
@@ -61,6 +62,11 @@ class MobileAttendanceApiTest extends TestCase
         $this->assertDatabaseMissing('mobile_attendance_sessions', ['token_hash' => $token]);
         $this->assertNull($application->fresh()->attendance_active);
         $this->withToken($token)->getJson('/api/mobile/attendance')->assertOk()
+            ->assertJsonPath('serverTime', '2026-12-03T07:27:00+07:00')
+            ->assertJsonPath('office.checkInOpens', '05:00')
+            ->assertJsonPath('office.checkInDeadline', '07:30')
+            ->assertJsonPath('office.checkOutOpens', '15:30')
+            ->assertJsonPath('office.checkOutCloses', '18:00')
             ->assertJsonPath('office.radiusMeters', 75)->assertJsonCount(0, 'records');
         $this->withToken($token)->postJson('/api/mobile/logout')->assertOk();
         $this->withToken($token)->getJson('/api/mobile/attendance')->assertUnauthorized();
@@ -126,11 +132,60 @@ class MobileAttendanceApiTest extends TestCase
             ->assertJsonPath('duplicate', false)->json('checkIn.at');
         $this->withToken($token)->postJson('/api/mobile/attendance', $this->sample())
             ->assertOk()->assertJsonPath('duplicate', true)->assertJsonPath('checkIn.at', $first);
+        $this->travelTo(CarbonImmutable::parse('2026-12-03 15:30:00', 'Asia/Jakarta'));
         $this->withToken($token)->postJson('/api/mobile/attendance', $this->sample(['stage' => 'checkOut']))
             ->assertOk()->assertJsonPath('duplicate', false)->assertJsonStructure(['checkOut' => ['at']]);
         $this->assertDatabaseCount('mobile_attendances', 1);
         $this->withToken($token)->getJson('/api/mobile/attendance')->assertOk()
             ->assertJsonCount(1, 'records')->assertJsonMissingPath('records.0.checkIn.latitude');
+    }
+
+    public function test_attendance_windows_follow_server_minutes_even_when_the_phone_disagrees(): void
+    {
+        $this->participant();
+        $this->travelTo(CarbonImmutable::parse('2026-12-03 04:59:59', 'Asia/Jakarta'));
+        $token = $this->login('intern@example.test')->assertOk()->json('token');
+        // The GPS sample is already at 05:00, but the server is still at 04:59.
+        $this->withToken($token)->postJson('/api/mobile/attendance', $this->sample([
+            'capturedAt' => CarbonImmutable::now()->addSecond()->getTimestampMs(),
+        ]))->assertUnprocessable()->assertJsonPath('code', 'CHECK_IN_NOT_OPEN');
+        $this->assertDatabaseCount('mobile_attendances', 0);
+
+        $this->travelTo(CarbonImmutable::parse('2026-12-03 05:00:00', 'Asia/Jakarta'));
+        $this->withToken($token)->postJson('/api/mobile/attendance', $this->sample())
+            ->assertOk()->assertJsonPath('checkIn.at', '2026-12-02T22:00:00+00:00');
+        $this->travelTo(CarbonImmutable::parse('2026-12-03 15:29:59', 'Asia/Jakarta'));
+        $this->withToken($token)->postJson('/api/mobile/attendance', $this->sample(['stage' => 'checkOut']))
+            ->assertUnprocessable()->assertJsonPath('code', 'CHECK_OUT_NOT_OPEN');
+        $this->assertDatabaseHas('mobile_attendances', ['date' => '2026-12-03', 'check_out' => null]);
+
+        $this->travelTo(CarbonImmutable::parse('2026-12-03 15:30:00', 'Asia/Jakarta'));
+        $this->withToken($token)->postJson('/api/mobile/attendance', $this->sample(['stage' => 'checkOut']))
+            ->assertOk()->assertJsonPath('checkOut.at', '2026-12-03T08:30:00+00:00');
+    }
+
+    public function test_check_in_closes_when_check_out_opens_and_check_out_includes_the_last_minute(): void
+    {
+        $this->participant();
+        $token = $this->login('intern@example.test')->assertOk()->json('token');
+        $this->travelTo(CarbonImmutable::parse('2026-12-03 15:30:00', 'Asia/Jakarta'));
+        $this->withToken($token)->postJson('/api/mobile/attendance', $this->sample())
+            ->assertUnprocessable()->assertJsonPath('code', 'CHECK_IN_CLOSED');
+        $this->assertDatabaseCount('mobile_attendances', 0);
+
+        $this->travelTo(CarbonImmutable::parse('2026-12-03 15:29:59', 'Asia/Jakarta'));
+        $this->withToken($token)->postJson('/api/mobile/attendance', $this->sample())->assertOk();
+        $this->travelTo(CarbonImmutable::parse('2026-12-03 18:01:00', 'Asia/Jakarta'));
+        $this->withToken($token)->postJson('/api/mobile/attendance', $this->sample(['stage' => 'checkOut']))
+            ->assertUnprocessable()->assertJsonPath('code', 'CHECK_OUT_CLOSED');
+        $this->assertDatabaseHas('mobile_attendances', ['date' => '2026-12-03', 'check_out' => null]);
+
+        $this->travelTo(CarbonImmutable::parse('2026-12-03 18:00:59', 'Asia/Jakarta'));
+        $this->withToken($token)->postJson('/api/mobile/attendance', $this->sample(['stage' => 'checkOut']))
+            ->assertOk()->assertJsonPath('checkOut.at', '2026-12-03T11:00:59+00:00');
+        $this->travelTo(CarbonImmutable::parse('2026-12-03 18:01:01', 'Asia/Jakarta'));
+        $this->withToken($token)->postJson('/api/mobile/attendance', $this->sample(['stage' => 'checkOut']))
+            ->assertOk()->assertJsonPath('duplicate', true)->assertJsonPath('checkOut.at', '2026-12-03T11:00:59+00:00');
     }
 
     public function test_admin_can_monitor_only_with_an_active_admin_account(): void
