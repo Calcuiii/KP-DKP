@@ -22,7 +22,7 @@
     <div class="overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
         <div class="border-b border-border px-5 py-4">
             <h3 class="text-sm font-semibold text-navy">Daftar Lokasi Kerja Praktik / Magang</h3>
-            <p class="mt-0.5 text-xs text-muted-foreground">Perubahan di sini langsung terlihat oleh peserta di halaman dashboard mereka.</p>
+            <p class="mt-0.5 text-xs text-muted-foreground">Perubahan kuota tampil di <a href="{{ route('landing') }}#kuota-magang" class="font-semibold text-ocean underline">beranda SI-MELAYUR</a> dan dapat dilihat tanpa masuk akun.</p>
         </div>
 
         <div class="overflow-x-auto">

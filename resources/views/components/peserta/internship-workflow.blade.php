@@ -32,7 +32,7 @@
         $requestLetter?->review_status ===
         ParticipantApplicationDocument::REVIEW_REVISION;
 
-    $automatedNeedsRevision = in_array(
+    $automatedNeedsRevision = ! $letterApproved && in_array(
         $requestLetter?->automated_check_status,
         ['needs_revision', 'unreadable'],
         true
@@ -81,16 +81,7 @@
     |--------------------------------------------------------------------------
     */
 
-    $canUploadLetter =
-        ! $requestLetter
-        || $letterNeedsRevision
-        || $automatedNeedsRevision
-        || (
-            $requestLetter?->review_status ===
-                ParticipantApplicationDocument::REVIEW_APPROVED
-            && $requestLetter?->certificate_eligible === false
-            && $certificateFollowUpChoice === 'upload_again'
-        );
+    $canUploadLetter = ! $requestLetter || $requestLetter->canBeReplaced();
 
 
     /*
@@ -114,11 +105,6 @@
             )
         )
         : null;
-
-    $availableCount = $locations
-        ->where('quota_status', 'available')
-        ->count();
-
 
     /*
     |--------------------------------------------------------------------------
@@ -366,162 +352,8 @@
 
 
 {{-- =========================================================
-     TAHAP 2
-========================================================= --}}
-
-<section
-    id="lokasi-kuota"
-    class="rounded-[2rem] border border-border bg-white p-6 shadow-sm sm:p-8 {{ $guestbookProof ? '' : 'opacity-60' }}"
->
-
-    <div class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-
-        <div>
-
-            <p class="text-xs font-bold uppercase tracking-[0.18em] text-teal">
-                Tahap 2 · Informasi
-            </p>
-
-            <h2 class="mt-2 text-2xl font-bold">
-                Lokasi dan ketersediaan kuota
-            </h2>
-
-            <p class="mt-2 max-w-2xl text-sm leading-relaxed text-muted-foreground">
-                Gunakan informasi ini untuk menentukan lokasi tujuan di dalam surat.
-                Status kuota bukan jaminan penerimaan.
-            </p>
-
-        </div>
-
-        <span class="rounded-full bg-teal/10 px-4 py-2 text-xs font-bold text-teal">
-            {{ $availableCount }} lokasi tersedia
-        </span>
-
-    </div>
-
-
-    <div
-        class="mt-5 flex flex-wrap gap-2"
-        aria-label="Keterangan status kuota"
-    >
-
-        <span class="inline-flex items-center gap-2 rounded-full bg-emerald-50 px-3 py-1.5 text-[11px] font-bold text-emerald-700">
-            <span class="h-2 w-2 rounded-full bg-emerald-500"></span>
-            Kuota tersedia
-        </span>
-
-        <span class="inline-flex items-center gap-2 rounded-full bg-amber-50 px-3 py-1.5 text-[11px] font-bold text-amber-700">
-            <span class="h-2 w-2 rounded-full bg-amber-500"></span>
-            Kuota terbatas
-        </span>
-
-        <span class="inline-flex items-center gap-2 rounded-full bg-red-50 px-3 py-1.5 text-[11px] font-bold text-red-700">
-            <span class="h-2 w-2 rounded-full bg-red-500"></span>
-            Kuota penuh / tidak menerima
-        </span>
-
-        <span class="inline-flex items-center gap-2 rounded-full bg-slate-100 px-3 py-1.5 text-[11px] font-bold text-slate-600">
-            <span class="h-2 w-2 rounded-full bg-slate-400"></span>
-            Belum diperbarui
-        </span>
-
-    </div>
-
-
-    @if (! $guestbookProof)
-
-        <div class="mt-5 rounded-2xl bg-amber-50 p-4 text-sm font-semibold text-amber-800">
-            Upload bukti Buku Tamu untuk membuka informasi lengkap lokasi.
-        </div>
-
-    @else
-
-        <div class="mt-6 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-
-            @foreach ($locations as $location)
-
-                @php
-
-                    $quotaClass = match($location->quota_status) {
-
-                        'available' =>
-                            'bg-emerald-50 text-emerald-700',
-
-                        'limited' =>
-                            'bg-amber-50 text-amber-700',
-
-                        'full',
-                        'unavailable' =>
-                            'bg-red-50 text-red-700',
-
-                        default =>
-                            'bg-slate-100 text-slate-600',
-
-                    };
-
-                @endphp
-
-                <div class="rounded-2xl border border-border bg-background p-4">
-
-                    <div class="flex gap-3">
-
-                        <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-white text-xs font-bold text-ocean shadow-sm">
-                            {{ $location->display_order }}
-                        </span>
-
-                        <div>
-
-                            <h3 class="text-sm font-bold leading-snug">
-                                {{ $location->name }}
-                            </h3>
-
-                            <div class="mt-3 flex flex-wrap items-center gap-2">
-
-                                <span class="inline-flex rounded-full px-2.5 py-1 text-[10px] font-bold {{ $quotaClass }}">
-                                    {{ $location->quotaLabel() }}
-                                </span>
-
-                                @if($location->quota_available !== null)
-
-                                    <span class="inline-flex items-center gap-1 rounded-full bg-ocean/10 px-2.5 py-1 text-[10px] font-bold text-ocean">
-
-                                        <i data-lucide="users" class="h-3 w-3"></i>
-
-                                        {{ $location->quota_available }} kuota
-
-                                    </span>
-
-                                @endif
-
-                            </div>
-
-                            @if($location->quota_updated_at)
-
-                                <p class="mt-2 text-[10px] text-muted-foreground">
-                                    Diperbarui
-                                    {{ $location->quota_updated_at->diffForHumans() }}
-                                </p>
-
-                            @endif
-
-                        </div>
-
-                    </div>
-
-                </div>
-
-            @endforeach
-
-        </div>
-
-    @endif
-
-</section>
-
-
-{{-- =========================================================
-     TAHAP 3
-     SURAT PERMOHONAN + PILIHAN SERTIFIKAT
+     TAHAP 2 DAN 3
+     UNGGAH DAN PEMERIKSAAN SURAT PERMOHONAN
 ========================================================= --}}
 
 <section id="surat-permohonan">
@@ -535,7 +367,7 @@
             <div class="max-w-2xl">
 
                 <p class="text-xs font-bold uppercase tracking-[0.18em] text-ocean">
-                    Tahap 3
+                    Tahap 2
                 </p>
 
                 <h2 class="mt-2 text-2xl font-bold">
@@ -588,6 +420,12 @@
             <p class="mt-2 text-muted-foreground">Gunakan template resmi dan lengkapi identitas peserta, lokasi, periode kegiatan, serta kontak yang dapat dihubungi. Permohonan sertifikat atau surat keterangan tidak termasuk pemeriksaan surat magang.</p>
             <a href="https://bit.ly/Surat_Permohonan_DKP" target="_blank" rel="noopener noreferrer" class="pointer-events-auto mt-3 inline-flex font-bold text-ocean underline underline-offset-4">Buka template surat permohonan resmi ↗</a>
         </div>
+
+        @if ($requestLetter)
+            <h3 class="mt-6 text-xs font-bold uppercase tracking-[0.18em] text-ocean">
+                Tahap 3 · Pemeriksaan surat
+            </h3>
+        @endif
 
         @if ($letterNeedsRevision)
             <div class="mt-5 rounded-2xl border border-red-200 bg-red-50 p-4">

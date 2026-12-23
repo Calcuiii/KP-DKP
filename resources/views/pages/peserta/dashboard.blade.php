@@ -26,7 +26,7 @@
                 $letterApproved = $application->requestLetterApproved();
                 $internshipFormCompleted = $application->google_form_confirmed_at !== null
                     && $application->latestDocument(\App\Models\ParticipantApplicationDocument::TYPE_INTERNSHIP_FORM_PROOF);
-                $hasResponse = $participant->replyLetter()->exists() || filled($application->decision);
+                $hasResponse = $application->replyLetter !== null || filled($application->decision);
                 $sidebarProgress = [
                     ['label' => 'Buku Tamu', 'state' => $application->guestbook_confirmed_at ? 'done' : 'current'],
                     ['label' => 'Upload Surat', 'state' => $application->letter_submitted_at ? 'done' : ($application->guestbook_confirmed_at ? 'current' : 'upcoming')],
@@ -441,7 +441,6 @@
                     @if (($application ?? null) && $application->service_type === \App\Models\ParticipantApplication::SERVICE_MAGANG_PKL)
                         @include('components.peserta.internship-workflow', [
                             'application' => $application,
-                            'locations' => $internshipLocations,
                             'guestbookUrl' => $internshipGuestbookUrl,
                         ])
                     @else

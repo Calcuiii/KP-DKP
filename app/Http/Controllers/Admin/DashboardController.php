@@ -84,31 +84,8 @@ class DashboardController extends Controller
 
         // ── Portal Peserta ─────────────────────────────────────────────
 
-        /*
-        |--------------------------------------------------------------------------
-        | "Dokumen Menunggu Review" HANYA menghitung dokumen yang:
-        | 1. Jenisnya memang direview admin (surat permohonan / ethics approval),
-        |    BUKAN bukti buku tamu / bukti Google Form / bukti form WOPPS
-        |    (jenis-jenis itu tidak pernah melalui alur approve/revisi admin).
-        | 2. Sudah LOLOS pengecekan otomatis ('passed') — kalau belum lolos,
-        |    itu masih tugas peserta untuk memperbaiki, bukan tugas admin.
-        | 3. Belum ada keputusan final admin (belum approved, belum revision_required).
-        |--------------------------------------------------------------------------
-        */
-        $reviewableTypes = [
-            ParticipantApplicationDocument::TYPE_REQUEST_LETTER,
-            ParticipantApplicationDocument::TYPE_ETHICS_APPROVAL,
-        ];
-
-        $pendingDocumentsQuery = ParticipantApplicationDocument::query()
-            ->whereIn('type', $reviewableTypes)
-            ->where('automated_check_status', 'passed')
-            ->whereNotIn('review_status', [
-                ParticipantApplicationDocument::REVIEW_APPROVED,
-                ParticipantApplicationDocument::REVIEW_REVISION,
-            ]);
-
-        $pendingDocuments = (clone $pendingDocumentsQuery)->count();
+        $reviewableTypes = ParticipantApplicationDocument::REVIEWABLE_TYPES;
+        $pendingDocuments = ParticipantApplicationDocument::awaitingManualReview()->count();
 
         $repliesSent = ReplyLetter::count();
 
@@ -162,11 +139,11 @@ class DashboardController extends Controller
                 $stage = match (true) {
                     $application->google_form_confirmed_at !== null => 'Menunggu keputusan',
 
-                    $latestDocument && $latestDocument->automated_check_status !== 'passed' => 'Menunggu perbaikan peserta',
-
                     $latestDocument && $latestDocument->review_status === ParticipantApplicationDocument::REVIEW_REVISION => 'Menunggu perbaikan peserta',
 
                     $latestDocument && $latestDocument->review_status === ParticipantApplicationDocument::REVIEW_APPROVED => 'Disetujui admin',
+
+                    $latestDocument && $latestDocument->automated_check_status !== 'passed' => 'Perlu pemeriksaan manual',
 
                     $latestDocument !== null => 'Siap diperiksa admin',
 

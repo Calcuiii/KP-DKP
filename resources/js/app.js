@@ -1,5 +1,6 @@
 import './chatbot';
 import './internship-celebration';
+import './internship-quota';
 import './reply-letter-preview';
 
 import {

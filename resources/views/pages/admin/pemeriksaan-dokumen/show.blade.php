@@ -39,53 +39,6 @@
     };
 
 
-    /*
-    |--------------------------------------------------------------------------
-    | STATUS PROSES ADMIN
-    |--------------------------------------------------------------------------
-    */
-
-    $processClass = match (true) {
-        $document->review_status === ParticipantApplicationDocument::REVIEW_APPROVED =>
-            'bg-emerald-50 text-emerald-700 border-emerald-200',
-
-        $document->review_status === ParticipantApplicationDocument::REVIEW_REVISION =>
-            'bg-red-50 text-red-700 border-red-200',
-
-        $automatedStatus === 'passed'
-            && $document->review_status === ParticipantApplicationDocument::REVIEW_SUBMITTED =>
-            'bg-blue-50 text-blue-700 border-blue-200',
-
-        default =>
-            'bg-amber-50 text-amber-700 border-amber-200',
-    };
-
-
-    $processLabel = match (true) {
-        $document->review_status === ParticipantApplicationDocument::REVIEW_APPROVED =>
-            'Disetujui admin',
-
-        $document->review_status === ParticipantApplicationDocument::REVIEW_REVISION =>
-            'Menunggu perbaikan peserta',
-
-        $automatedStatus === 'passed'
-            && $document->review_status === ParticipantApplicationDocument::REVIEW_SUBMITTED =>
-            'Siap diperiksa admin',
-
-        $automatedStatus !== 'passed' =>
-            'Menunggu perbaikan peserta',
-
-        default =>
-            'Menunggu proses',
-    };
-
-
-    /*
-    |--------------------------------------------------------------------------
-    | HASIL PEMERIKSAAN OTOMATIS
-    |--------------------------------------------------------------------------
-    */
-
     $result = $document->automated_check_results ?? [];
 @endphp
 
@@ -286,6 +239,19 @@
                 </div>
 
 
+                <div class="mt-5">
+                    <p class="text-xs font-bold text-navy">Pemeriksaan otomatis</p>
+                    <span class="mt-2 inline-flex rounded-full border px-3 py-1 text-xs font-bold {{ $automatedClass }}">
+                        {{ $automatedLabel }}
+                    </span>
+                    @if (! empty($result['summary']))
+                        <p class="mt-2 text-sm text-muted-foreground">{{ $result['summary'] }}</p>
+                    @endif
+                    @if ($canReview && $automatedStatus !== 'passed')
+                        <p class="mt-2 text-sm text-muted-foreground">Buka surat asli untuk menentukan apakah dokumen dapat disetujui.</p>
+                    @endif
+                </div>
+
                 {{-- Tombol Preview --}}
                 <div class="mt-5">
 
@@ -342,29 +308,7 @@
                 </div>
 
 
-                {{-- =================================================
-                     BELUM LOLOS OTOMATIS
-                ================================================== --}}
-                @if ($automatedStatus !== 'passed')
-
-                    <div class="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-4">
-
-                        <p class="text-sm font-bold text-amber-800">
-                            Belum dapat diperiksa admin
-                        </p>
-
-                        <p class="mt-1 text-xs leading-relaxed text-amber-700">
-                            Peserta perlu memperbaiki dokumen terlebih dahulu.
-                        </p>
-
-                    </div>
-
-
-                {{-- =================================================
-                     SUDAH DISETUJUI
-                ================================================== --}}
-                @elseif ($document->review_status === ParticipantApplicationDocument::REVIEW_APPROVED)
-
+                @if ($document->review_status === ParticipantApplicationDocument::REVIEW_APPROVED)
                     <div
                         class="mt-5 rounded-xl border border-emerald-200 bg-emerald-50 p-4"
                     >
@@ -444,7 +388,7 @@
                 {{-- =================================================
                      SIAP DIPERIKSA ADMIN
                 ================================================== --}}
-                @else
+                @elseif ($canReview)
 
                     {{-- =================================================
                          DUA KEPUTUSAN ADMIN
@@ -589,6 +533,8 @@
 
                     </div>
 
+                @else
+                    <p class="mt-5 text-sm text-muted-foreground">Dokumen ini tersedia sebagai riwayat pemeriksaan.</p>
                 @endif
 
             </div>

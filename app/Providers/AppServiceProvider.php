@@ -13,6 +13,7 @@ use App\KnowledgeBase\KnowledgeBaseRetrievalPipeline;
 use App\KnowledgeBase\KnowledgeBaseTopicResolver;
 use App\KnowledgeBase\LexicalKnowledgeBaseRetriever;
 use App\Models\Infographic;
+use App\Models\InternshipLocation;
 use App\Services\ChatbotRateLimits;
 use App\Services\KnowledgeBaseDocumentIndexer;
 use App\View\Composers\NotificationComposer;
@@ -109,6 +110,18 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('chatbot-read', fn (Request $request) => Limit::perMinute(120)->by('read:'.app(ChatbotRateLimits::class)->actor($request)));
         RateLimiter::for('chatbot-actions', fn (Request $request) => Limit::perMinute(20)->by('actions:'.app(ChatbotRateLimits::class)->actor($request)));
         View::composer(['layouts.admin', 'components.admin.topbar'], NotificationComposer::class);
+
+        View::composer('components.landing.internship-quota', static function ($view): void {
+            $locations = InternshipLocation::query()
+                ->orderBy('display_order')
+                ->orderBy('id')
+                ->get(['name', 'quota_status', 'quota_available', 'quota_updated_at']);
+
+            $view->with([
+                'locations' => $locations->sortByDesc(fn ($location) => $location->hasOpenQuota()),
+                'openCount' => $locations->filter->hasOpenQuota()->count(),
+            ]);
+        });
 
         View::composer(
             ['pages.landing', 'pages.infographics'],

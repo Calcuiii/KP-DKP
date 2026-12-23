@@ -86,6 +86,40 @@ class AdminDocumentReviewTest extends TestCase
         $this->assertSame('Surat sudah sesuai.', $notification->data['review_notes']);
     }
 
+    public function test_latest_unreadable_letter_can_be_previewed_and_approved_manually(): void
+    {
+        Storage::fake('local');
+        [$admin, $outdated, $application] = $this->reviewFixture();
+        $outdated->update(['automated_check_status' => 'needs_revision']);
+        $application->update(['status' => 'letter_revision_required']);
+        $latest = $outdated->replicate();
+        $latest->fill([
+            'version' => 2,
+            'file_path' => 'participant-applications/test/latest.pdf',
+            'automated_check_status' => 'unreadable',
+            'automated_check_results' => ['status' => 'unreadable', 'summary' => 'Teks tidak dapat diekstrak.', 'checks' => []],
+        ])->save();
+        Storage::disk('local')->put($latest->file_path, '%PDF-1.4 test');
+
+        $this->actingAs($admin, 'web')->get(route('admin.pemeriksaan-dokumen'))
+            ->assertOk()->assertViewHas('reviewableDocumentIds', fn ($ids) => $ids->has($latest->id) && ! $ids->has($outdated->id));
+        $this->get(route('admin.pemeriksaan-dokumen.preview', $latest))->assertOk();
+        $this->get(route('admin.pemeriksaan-dokumen.show', $latest))
+            ->assertOk()->assertSee('Dokumen tidak terbaca')->assertSee('Setujui Surat');
+        $this->get(route('admin.pemeriksaan-dokumen.show', $outdated))->assertOk()->assertDontSee('Setujui Surat');
+        $this->patch(route('admin.pemeriksaan-dokumen.approve', $outdated))->assertUnprocessable();
+        $this->patch(route('admin.pemeriksaan-dokumen.approve', $latest))->assertRedirect();
+
+        $this->assertSame('unreadable', $latest->fresh()->automated_check_status);
+        $this->assertSame(ParticipantApplicationDocument::REVIEW_APPROVED, $latest->fresh()->review_status);
+        $this->assertFalse($latest->fresh()->canBeReplaced());
+        $this->assertTrue($application->fresh()->canProceedToInternshipForm());
+        $this->get(route('admin.pemeriksaan-dokumen.show', $latest))
+            ->assertOk()->assertSee('Dokumen telah disetujui')->assertDontSee('Setujui Surat');
+        $this->patch(route('admin.pemeriksaan-dokumen.approve', $latest))->assertUnprocessable();
+        $this->assertCount(1, $application->participant->notifications);
+    }
+
     public function test_wopps_approval_does_not_offer_or_trigger_certificate_follow_up(): void
     {
         [$admin, $document, $application] = $this->reviewFixture();

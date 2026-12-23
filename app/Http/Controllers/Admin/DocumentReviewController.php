@@ -8,6 +8,7 @@ use App\Models\ParticipantApplicationDocument;
 use App\Notifications\DocumentReviewUpdated;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -23,7 +24,7 @@ class DocumentReviewController extends Controller
             ? ParticipantApplication::SERVICE_WOPPS
             : ParticipantApplication::SERVICE_MAGANG_PKL;
         $documents = ParticipantApplicationDocument::query()
-            ->whereIn('type', $this->reviewableTypes())
+            ->whereIn('type', ParticipantApplicationDocument::REVIEWABLE_TYPES)
             ->whereHas('application', fn ($query) => $query->where('service_type', $serviceType))
             ->with([
                 'application.participant',
@@ -31,10 +32,13 @@ class DocumentReviewController extends Controller
             ->latest()
             ->paginate(10)
             ->appends(['service_type' => $serviceType]);
+        $reviewableDocumentIds = ParticipantApplicationDocument::awaitingManualReview()
+            ->whereKey($documents->getCollection()->modelKeys())
+            ->pluck('id')->flip();
 
         return view(
             'pages.admin.pemeriksaan-dokumen.index',
-            compact('documents', 'serviceType')
+            compact('documents', 'serviceType', 'reviewableDocumentIds')
         );
     }
 
@@ -47,7 +51,7 @@ class DocumentReviewController extends Controller
         abort_unless(
             in_array(
                 $document->type,
-                $this->reviewableTypes(),
+                ParticipantApplicationDocument::REVIEWABLE_TYPES,
                 true
             ),
             404
@@ -56,6 +60,7 @@ class DocumentReviewController extends Controller
         $document->load([
             'application.participant',
         ]);
+        $canReview = ParticipantApplicationDocument::awaitingManualReview()->whereKey($document->getKey())->exists();
 
         $relatedLetters = ParticipantApplicationDocument::query()
             ->where(
@@ -91,7 +96,8 @@ class DocumentReviewController extends Controller
             'pages.admin.pemeriksaan-dokumen.show',
             compact(
                 'document',
-                'relatedLetters'
+                'relatedLetters',
+                'canReview'
             )
         );
     }
@@ -108,32 +114,18 @@ class DocumentReviewController extends Controller
         abort_unless(
             in_array(
                 $document->type,
-                $this->reviewableTypes(),
+                ParticipantApplicationDocument::REVIEWABLE_TYPES,
                 true
             ),
             404
         );
 
-        abort_if($document->application->completed_at !== null || $document->application->decision !== null, 422);
         $validated = $request->validate([
             'review_notes' => ['nullable', 'string', 'max:2000'],
             'participant_identity_confirmed' => $document->letter_group_key
                 ? ['accepted'] : ['sometimes', 'accepted'],
         ]);
-        $document->update([
-            'review_status' => ParticipantApplicationDocument::REVIEW_APPROVED,
-            'review_notes' => $validated['review_notes'] ?? null,
-            'reviewed_at' => now(), 'certificate_eligible' => null,
-        ]);
-        $document->application()->update([
-            'status' => $document->type === ParticipantApplicationDocument::TYPE_ETHICS_APPROVAL
-                ? 'ethics_approved' : 'letter_approved',
-            'certificate_follow_up_choice' => null, 'certificate_follow_up_at' => null,
-        ]);
-        $this->notifyParticipant(
-            $document,
-            ParticipantApplicationDocument::REVIEW_APPROVED
-        );
+        $this->recordReview($document, ParticipantApplicationDocument::REVIEW_APPROVED, $validated['review_notes'] ?? null);
 
         /*
          * Kembali ke halaman pemeriksaan dokumen.
@@ -162,7 +154,7 @@ class DocumentReviewController extends Controller
         abort_unless(
             in_array(
                 $document->type,
-                $this->reviewableTypes(),
+                ParticipantApplicationDocument::REVIEWABLE_TYPES,
                 true
             ),
             404
@@ -184,40 +176,7 @@ class DocumentReviewController extends Controller
             ]
         );
 
-        /*
-         * Update status dokumen menjadi revision.
-         */
-        $document->update([
-            'review_status' => ParticipantApplicationDocument::REVIEW_REVISION,
-
-            'review_notes' => $validated['review_notes'],
-
-            'reviewed_at' => now(),
-        ]);
-
-        /*
-         * Update status aplikasi.
-         *
-         * Surat permohonan:
-         * letter_revision_required
-         *
-         * Surat persetujuan etika:
-         * ethics_revision_required
-         */
-        $document->application()->update([
-            'status' => $document->type ===
-                ParticipantApplicationDocument::TYPE_ETHICS_APPROVAL
-                    ? 'ethics_revision_required'
-                    : 'letter_revision_required',
-        ]);
-
-        /*
-         * Kirim notifikasi kepada peserta.
-         */
-        $this->notifyParticipant(
-            $document,
-            ParticipantApplicationDocument::REVIEW_REVISION
-        );
+        $this->recordReview($document, ParticipantApplicationDocument::REVIEW_REVISION, $validated['review_notes']);
 
         return redirect()
             ->route(
@@ -234,7 +193,7 @@ class DocumentReviewController extends Controller
         ParticipantApplicationDocument $document
     ) {
         abort_unless(
-            in_array($document->type, $this->reviewableTypes(), true),
+            in_array($document->type, ParticipantApplicationDocument::REVIEWABLE_TYPES, true),
             404
         );
 
@@ -260,7 +219,7 @@ class DocumentReviewController extends Controller
         ParticipantApplicationDocument $document
     ): StreamedResponse {
         abort_unless(
-            in_array($document->type, $this->reviewableTypes(), true),
+            in_array($document->type, ParticipantApplicationDocument::REVIEWABLE_TYPES, true),
             404
         );
 
@@ -275,17 +234,31 @@ class DocumentReviewController extends Controller
         );
     }
 
-    /**
-     * Daftar tipe dokumen yang dapat diperiksa admin.
-     *
-     * @return list<string>
-     */
-    private function reviewableTypes(): array
+    private function recordReview(ParticipantApplicationDocument $document, string $decision, ?string $notes): void
     {
-        return [
-            ParticipantApplicationDocument::TYPE_REQUEST_LETTER,
-            ParticipantApplicationDocument::TYPE_ETHICS_APPROVAL,
-        ];
+        DB::transaction(function () use ($document, $decision, $notes): void {
+            $application = $document->application()->lockForUpdate()->firstOrFail();
+            abort_unless(
+                ParticipantApplicationDocument::awaitingManualReview()->whereKey($document->getKey())->exists(),
+                422,
+                'Dokumen ini sudah diputuskan, digantikan versi terbaru, atau tahap pemeriksaannya ditutup.'
+            );
+
+            $approved = $decision === ParticipantApplicationDocument::REVIEW_APPROVED;
+            $stage = $document->type === ParticipantApplicationDocument::TYPE_ETHICS_APPROVAL ? 'ethics' : 'letter';
+            $document->update([
+                'review_status' => $decision,
+                'review_notes' => $notes,
+                'reviewed_at' => now(),
+                ...($approved ? ['certificate_eligible' => null] : []),
+            ]);
+            $application->update([
+                'status' => $stage.($approved ? '_approved' : '_revision_required'),
+                ...($approved ? ['certificate_follow_up_choice' => null, 'certificate_follow_up_at' => null] : []),
+            ]);
+        });
+
+        $this->notifyParticipant($document, $decision);
     }
 
     /**

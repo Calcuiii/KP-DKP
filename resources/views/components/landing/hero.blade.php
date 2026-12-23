@@ -13,28 +13,28 @@
                 <span class="text-ocean">magang, penelitian, dan data kelautan</span>
             </h1>
 
-            <p class="mt-6 max-w-2xl text-base leading-relaxed text-muted-foreground sm:text-lg">
-                <strong>SI-MELAYUR</strong>—Sistem Informasi Magang, Penelitian, dan Data Kelautan Jawa Timur—membantu Anda menyiapkan pengajuan, mengikuti informasi layanan,
-                membaca panduan visual, dan menemukan jawaban dari sumber resmi Dinas Kelautan
-                dan Perikanan Provinsi Jawa Timur.
+            <p class="mt-6 max-w-2xl text-base leading-relaxed text-slate-600 sm:text-lg">
+                Baca panduan magang dan WOPPS atau tanyakan persyaratannya kepada
+                <a href="{{ route('chatbot') }}" class="font-semibold text-ocean hover:underline">Asisten SI-MELAYUR</a>.
+                Setelah dokumen siap, ajukan permohonan dan pantau statusnya di dasbor peserta.
             </p>
 
-            <div class="mt-8 flex flex-wrap gap-3">
+            <div class="mt-8 flex flex-col gap-3 *:justify-center sm:flex-row sm:flex-wrap">
                 @auth('peserta')
-                    <a href="{{ route('peserta.dashboard') }}" class="inline-flex items-center gap-2 rounded-xl bg-gradient-to-br from-ocean to-navy px-6 py-3 font-semibold text-white shadow-md transition hover:opacity-90">
+                    <a href="{{ route('peserta.dashboard') }}" class="inline-flex items-center gap-2 rounded-xl bg-[#0B6FB8] px-6 py-3 font-semibold text-white shadow-md transition-colors hover:bg-[#095A96]">
                         <i data-lucide="home" class="h-4 w-4" aria-hidden="true"></i>
                         Buka Dashboard Saya
                     </a>
                 @else
-                    <a href="{{ route('peserta.register') }}" class="inline-flex items-center gap-2 rounded-xl bg-gradient-to-br from-ocean to-navy px-6 py-3 font-semibold text-white shadow-md transition hover:opacity-90">
+                    <a href="{{ route('peserta.register') }}" class="inline-flex items-center gap-2 rounded-xl bg-[#0B6FB8] px-6 py-3 font-semibold text-white shadow-md transition-colors hover:bg-[#095A96]">
                         <i data-lucide="file-check" class="h-4 w-4" aria-hidden="true"></i>
                         Daftar akun peserta
                     </a>
                 @endauth
 
-                <a href="#layanan" class="inline-flex items-center gap-2 rounded-xl border border-border bg-white px-6 py-3 font-semibold text-navy transition hover:border-ocean/30 hover:bg-secondary">
-                    Jelajahi Layanan
-                    <i data-lucide="arrow-down" class="h-4 w-4" aria-hidden="true"></i>
+                <a href="#kuota-magang" class="inline-flex items-center gap-2 rounded-xl border border-ocean/30 bg-white px-6 py-3 font-semibold text-ocean transition-colors hover:border-ocean hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ocean">
+                    <i data-lucide="map-pin" class="h-4 w-4" aria-hidden="true"></i>
+                    Cek kuota magang
                 </a>
             </div>
 

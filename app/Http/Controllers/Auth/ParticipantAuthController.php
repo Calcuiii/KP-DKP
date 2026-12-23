@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Auth;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\ParticipantLoginRequest;
 use App\Http\Requests\Auth\RegisterParticipantRequest;
-use App\Models\InternshipLocation;
 use App\Models\Participant;
 use App\Models\ParticipantApplication;
 use Illuminate\Auth\Events\Registered;
@@ -77,7 +76,6 @@ final class ParticipantAuthController extends Controller
             'participantNotifications' => $participant->notifications()->latest()->limit(8)->get(),
             'unreadNotificationCount' => $participant->unreadNotifications()->count(),
             'serviceOptions' => ParticipantApplication::serviceOptions(),
-            'internshipLocations' => InternshipLocation::query()->orderBy('display_order')->get(),
             'internshipGuestbookUrl' => config('services.dkp.internship_guestbook_url'),
         ]);
     }

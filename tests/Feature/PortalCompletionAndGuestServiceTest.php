@@ -4,6 +4,8 @@ namespace Tests\Feature;
 
 use App\Models\Participant;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -118,9 +120,15 @@ class PortalCompletionAndGuestServiceTest extends TestCase
 
     public function test_new_internship_after_completion_does_not_reuse_the_completed_application(): void
     {
+        Storage::fake('local');
         $participant = Participant::factory()->create(['email_verified_at' => now()]);
         $finished = $participant->applications()->create([
             'service_type' => 'magang_pkl', 'status' => 'completed', 'completed_at' => now(),
+            'decision' => 'accepted', 'guestbook_confirmed_at' => now()->subMonth(),
+        ]);
+        $finished->replyLetter()->create([
+            'participant_id' => $participant->id, 'sent_at' => now()->subWeek(),
+            'file_path' => 'reply-letters/first.pdf', 'original_name' => 'first.pdf',
         ]);
         $this->actingAs($participant, 'peserta')->get(route('peserta.services'))->assertOk();
         $this->post(route('peserta.application.store'), ['service_type' => 'magang_pkl'])
@@ -131,6 +139,20 @@ class PortalCompletionAndGuestServiceTest extends TestCase
         $this->assertNull($newApplication->completed_at);
         $this->assertSame('completed', $finished->fresh()->status);
         $this->assertNotNull($finished->fresh()->completed_at);
-        $this->get(route('peserta.dashboard'))->assertOk()->assertViewHas('application', fn ($app) => $app->id === $newApplication->id);
+        $this->get(route('peserta.dashboard'))->assertOk()
+            ->assertViewHas('application', fn ($app) => $app->id === $newApplication->id)
+            ->assertSeeTextInOrder(['Progress Anda', '0/8', 'Buku Tamu', 'Tahap 1 dari 8']);
+
+        $this->post(route('peserta.guestbook-proof.store'), [
+            'guestbook_proof' => UploadedFile::fake()->create('bukti.pdf', 50, 'application/pdf'),
+            'guestbook_declaration' => '1',
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $this->get(route('peserta.dashboard'))->assertOk()
+            ->assertSeeTextInOrder(['Progress Anda', '1/8', 'Buku Tamu', '2', 'Upload Surat', '5', 'Surat Balasan', 'Tahap 2 dari 8'])
+            ->assertDontSee('Unduh Surat Balasan');
+
+        $this->get(route('peserta.application.select', $finished))->assertRedirect(route('peserta.dashboard'));
+        $this->get(route('peserta.dashboard'))->assertOk()->assertSee('Unduh Surat Balasan');
     }
 }

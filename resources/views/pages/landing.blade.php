@@ -17,6 +17,8 @@
 
             @include('components.landing.categories')
 
+            @include('components.landing.internship-quota')
+
             @include('components.landing.infographics-preview', [
                 'items' => $infographics,
             ])

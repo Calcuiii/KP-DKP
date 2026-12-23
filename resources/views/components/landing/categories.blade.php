@@ -1,4 +1,4 @@
-<section id="layanan" class="bg-background py-16 sm:py-20">
+<section id="layanan" class="scroll-mt-16 bg-white py-16 sm:py-20">
     <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div class="max-w-2xl">
             <span class="text-sm font-semibold text-teal">Layanan dalam satu platform</span>

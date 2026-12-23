@@ -4,13 +4,13 @@
     $requestLetter = $application->latestDocument(ParticipantApplicationDocument::TYPE_REQUEST_LETTER);
     $letterApproved = $application->requestLetterApproved();
     $letterNeedsRevision = $requestLetter?->review_status === ParticipantApplicationDocument::REVIEW_REVISION;
-    $automatedNeedsRevision = in_array($requestLetter?->automated_check_status, ['needs_revision', 'unreadable'], true);
-    $canUploadLetter = ! $requestLetter || $letterNeedsRevision || $automatedNeedsRevision;
+    $automatedNeedsRevision = ! $letterApproved && in_array($requestLetter?->automated_check_status, ['needs_revision', 'unreadable'], true);
+    $canUploadLetter = ! $requestLetter || $requestLetter->canBeReplaced();
     $ethicsDocument = $application->latestDocument(ParticipantApplicationDocument::TYPE_ETHICS_APPROVAL);
     $ethicsApproved = $application->ethicsApprovalApproved();
     $ethicsNeedsRevision = $ethicsDocument?->review_status === ParticipantApplicationDocument::REVIEW_REVISION;
-    $ethicsAutomatedNeedsRevision = in_array($ethicsDocument?->automated_check_status, ['needs_revision', 'unreadable'], true);
-    $canUploadEthics = ! $ethicsDocument || $ethicsNeedsRevision || $ethicsAutomatedNeedsRevision;
+    $ethicsAutomatedNeedsRevision = ! $ethicsApproved && in_array($ethicsDocument?->automated_check_status, ['needs_revision', 'unreadable'], true);
+    $canUploadEthics = ! $ethicsDocument || $ethicsDocument->canBeReplaced();
     $woppsFormProof = $application->latestDocument(ParticipantApplicationDocument::TYPE_WOPPS_FORM_PROOF);
     $woppsFormCompleted = $application->google_form_confirmed_at !== null && $woppsFormProof;
     $replyLetter = $application->replyLetter;

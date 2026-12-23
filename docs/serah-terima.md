@@ -2,9 +2,9 @@
 
 ## Sebelum pembaruan pertama
 
-Website DKP pernah diperbarui per fitur melalui cPanel. Pada saat panduan ini disusun, commit kode terakhir di `main` adalah `b621afe` (jadwal presensi WIB dan rekap Excel). Kuota publik sudah diuji di hosting, sedangkan perubahan beranda, progres pengajuan ulang dan pemeriksaan surat manual masih ditemukan di salinan kerja lokal. Folder kerja juga berisi paket pemasangan sementara.
+Website DKP pernah diperbarui per fitur melalui cPanel. Kode kuota publik, perbaikan progres pengajuan ulang, serta pemeriksaan surat manual kini tersedia di `main` bersama tesnya. Kuota publik sudah diperiksa di hosting. Pengujian progres pengajuan ulang dengan akun contoh di hosting masih menjadi catatan serah terima.
 
-**Langkah pertama pengelola baru adalah mencocokkan versi.** Bandingkan perubahan lokal dan file yang benar-benar aktif di cPanel dengan `main`. Tinjau dan masukkan perubahan aplikasi beserta tes yang sesuai lewat pull request. Mengunggah seluruh isi `main` sebelum langkah ini berisiko mengembalikan fitur yang sudah dipakai dinas ke versi sebelumnya.
+Sebelum rilis berikutnya, bandingkan file yang akan diganti dengan versi aktif di cPanel, terutama jika ada perbaikan langsung di hosting sejak rilis terakhir. Gunakan commit GitHub yang telah diuji sebagai acuan paket.
 
 ## Alur kerja dari permintaan sampai rilis
 

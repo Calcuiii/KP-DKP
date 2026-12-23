@@ -132,126 +132,19 @@
                             };
 
 
-                            /*
-                            |--------------------------------------------------------------------------
-                            | STATUS PROSES
-                            |--------------------------------------------------------------------------
-                            |
-                            | Status proses mempertimbangkan:
-                            | 1. Hasil pemeriksaan otomatis
-                            | 2. Status pemeriksaan admin
-                            |
-                            */
-
-
-                            $reviewClass = match(true) {
-
-                                /*
-                                |--------------------------------------------------------------------------
-                                | Pemeriksaan otomatis belum lolos
-                                |--------------------------------------------------------------------------
-                                |
-                                | Dokumen belum menjadi pekerjaan admin.
-                                | Peserta harus memperbaiki dokumen terlebih dahulu.
-                                |
-                                */
-
-                                $automatedStatus !== 'passed' =>
-                                    'bg-red-50 text-red-700',
-
-
-                                /*
-                                |--------------------------------------------------------------------------
-                                | Sudah disetujui admin
-                                |--------------------------------------------------------------------------
-                                */
-
+                            $awaitingAdminReview = $reviewableDocumentIds->has($document->getKey());
+                            [$reviewLabel, $reviewClass] = match (true) {
                                 $document->review_status === ParticipantApplicationDocument::REVIEW_APPROVED =>
-                                    'bg-emerald-50 text-emerald-700',
-
-
-                                /*
-                                |--------------------------------------------------------------------------
-                                | Sudah diperiksa admin dan perlu diperbaiki
-                                |--------------------------------------------------------------------------
-                                */
-
+                                    ['Disetujui admin', 'bg-emerald-50 text-emerald-700'],
                                 $document->review_status === ParticipantApplicationDocument::REVIEW_REVISION =>
-                                    'bg-red-50 text-red-700',
-
-
-                                /*
-                                |--------------------------------------------------------------------------
-                                | Lolos pemeriksaan otomatis dan belum diperiksa admin
-                                |--------------------------------------------------------------------------
-                                */
-
+                                    ['Menunggu perbaikan peserta', 'bg-red-50 text-red-700'],
+                                $awaitingAdminReview && $automatedStatus !== 'passed' =>
+                                    ['Perlu pemeriksaan manual', 'bg-amber-50 text-amber-700'],
+                                $awaitingAdminReview =>
+                                    ['Siap diperiksa admin', 'bg-blue-50 text-blue-700'],
                                 default =>
-                                    'bg-blue-50 text-blue-700',
+                                    ['Riwayat pemeriksaan', 'bg-light text-muted-foreground'],
                             };
-
-
-                            $reviewLabel = match(true) {
-
-                                /*
-                                |--------------------------------------------------------------------------
-                                | Pemeriksaan otomatis gagal
-                                |--------------------------------------------------------------------------
-                                */
-
-                                $automatedStatus !== 'passed' =>
-                                    'Menunggu perbaikan peserta',
-
-
-                                /*
-                                |--------------------------------------------------------------------------
-                                | Sudah disetujui admin
-                                |--------------------------------------------------------------------------
-                                */
-
-                                $document->review_status === ParticipantApplicationDocument::REVIEW_APPROVED =>
-                                    'Disetujui admin',
-
-
-                                /*
-                                |--------------------------------------------------------------------------
-                                | Admin meminta perbaikan
-                                |--------------------------------------------------------------------------
-                                */
-
-                                $document->review_status === ParticipantApplicationDocument::REVIEW_REVISION =>
-                                    'Menunggu perbaikan peserta',
-
-
-                                /*
-                                |--------------------------------------------------------------------------
-                                | Lolos otomatis dan siap diperiksa admin
-                                |--------------------------------------------------------------------------
-                                */
-
-                                default =>
-                                    'Siap diperiksa admin',
-                            };
-
-
-                            /*
-                            |--------------------------------------------------------------------------
-                            | APAKAH SIAP DIPERIKSA ADMIN? (untuk kolom Aksi)
-                            |--------------------------------------------------------------------------
-                            |
-                            | Sengaja TIDAK mengecek review_status === REVIEW_SUBMITTED secara kaku,
-                            | karena nilai review_status pada data lama/impor bisa saja null atau
-                            | berbeda. Yang penting: sudah lolos otomatis DAN belum ada keputusan
-                            | admin (belum approved, belum revision_required).
-                            |
-                            */
-
-                            $awaitingAdminReview = $automatedStatus === 'passed'
-                                && ! in_array($document->review_status, [
-                                    ParticipantApplicationDocument::REVIEW_APPROVED,
-                                    ParticipantApplicationDocument::REVIEW_REVISION,
-                                ], true);
-
                         @endphp
 
 
@@ -318,70 +211,12 @@
                             {{-- Aksi --}}
                             <td class="px-5 py-5">
 
-                                {{--
-                                |--------------------------------------------------------------------------
-                                | 1. Lolos otomatis + belum ada keputusan admin
-                                |    → Admin perlu melakukan pemeriksaan manual
-                                |--------------------------------------------------------------------------
-                                --}}
-
-                                @if($awaitingAdminReview)
-
-                                    <a
-                                        href="{{ route('admin.pemeriksaan-dokumen.show', $document) }}"
-                                        class="inline-flex items-center rounded-xl bg-navy px-4 py-2.5 text-xs font-bold text-white"
-                                    >
-                                        Periksa
-                                    </a>
-
-
-                                {{--
-                                |--------------------------------------------------------------------------
-                                | 2. Sudah disetujui admin
-                                |    → Tidak perlu diperiksa lagi, hanya dilihat
-                                |--------------------------------------------------------------------------
-                                --}}
-
-                                @elseif(
-                                    $document->review_status === ParticipantApplicationDocument::REVIEW_APPROVED
-                                )
-
-                                    <a
-                                        href="{{ route('admin.pemeriksaan-dokumen.show', $document) }}"
-                                        class="inline-flex items-center rounded-xl border border-border px-4 py-2.5 text-xs font-bold text-navy"
-                                    >
-                                        Lihat
-                                    </a>
-
-
-                                {{--
-                                |--------------------------------------------------------------------------
-                                | 3. Admin meminta perbaikan
-                                |    → Peserta harus memperbaiki terlebih dahulu
-                                |--------------------------------------------------------------------------
-                                --}}
-
-                                @elseif(
-                                    $document->review_status === ParticipantApplicationDocument::REVIEW_REVISION
-                                )
-
-                                    <span class="text-xs font-semibold text-muted-foreground">
-                                        --
-                                    </span>
-
-
-                                {{--
-                                |--------------------------------------------------------------------------
-                                | 4. Pemeriksaan otomatis belum lolos
-                                |    → Bukan pekerjaan admin
-                                |--------------------------------------------------------------------------
-                                --}}
-
-                                @else
-                                    <span class="text-xs font-semibold text-muted-foreground">
-                                        --
-                                    </span>
-                                @endif
+                                <a
+                                    href="{{ route('admin.pemeriksaan-dokumen.show', $document) }}"
+                                    class="inline-flex items-center rounded-xl px-4 py-2.5 text-xs font-bold {{ $awaitingAdminReview ? 'bg-navy text-white' : 'border border-border text-navy' }}"
+                                >
+                                    {{ $awaitingAdminReview ? 'Periksa' : 'Lihat' }}
+                                </a>
                             </td>
                         </tr>
                     @empty

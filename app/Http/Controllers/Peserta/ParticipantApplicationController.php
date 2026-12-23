@@ -18,11 +18,14 @@ use App\Notifications\InternshipFormSubmitted;
 use App\Notifications\WoppsFormSubmitted;
 use App\Services\EthicsApprovalAutomatedChecker;
 use App\Services\RequestLetterAutomatedChecker;
+use Closure;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
+use Throwable;
 
 final class ParticipantApplicationController extends Controller
 {
@@ -91,60 +94,53 @@ final class ParticipantApplicationController extends Controller
 
     public function storeRequestLetter(UploadRequestLetterRequest $request, RequestLetterAutomatedChecker $checker): RedirectResponse
     {
-        $application = $this->participantApplication($request);
-        abort_if($application->decision !== null || $application->completed_at !== null || $application->google_form_confirmed_at !== null, 422, 'Tahap pengajuan ini telah ditutup.');
-        if ($application->service_type === ParticipantApplication::SERVICE_MAGANG_PKL) {
-            abort_unless($application->guestbook_confirmed_at !== null, 422, 'Lengkapi bukti Buku Tamu terlebih dahulu.');
-        }
-        $currentLetter = $application->documents()->where('type', ParticipantApplicationDocument::TYPE_REQUEST_LETTER)->latest('version')->first();
-        abort_if(
-            $currentLetter
-                && $currentLetter->review_status !== ParticipantApplicationDocument::REVIEW_REVISION
-                && ! in_array($currentLetter->automated_check_status, ['needs_revision', 'unreadable'], true),
-            422,
-            'Surat hanya dapat diunggah ulang ketika admin meminta revisi.'
-        );
-
-        $file = $request->file('request_letter');
-        $institution = $request->boolean('shared_letter') ? trim($request->validated('letter_institution')) : null;
-        $group = $institution !== null ? ParticipantApplicationDocument::letterGroupKey($institution, hash_file('sha256', $file->getRealPath())) : null;
-        if ($group !== null) {
-            $reused = ParticipantApplicationDocument::query()->where('letter_group_key', $group)
-                ->whereHas('application', fn ($q) => $q->where('participant_id', $application->participant_id)
-                    ->where('id', '!=', $application->id))->exists();
-            if ($reused) {
-                throw ValidationException::withMessages(['request_letter' => 'Surat ini sudah dipakai pada pengajuan Anda sebelumnya.']);
+        $document = $this->storeReviewableDocument($request, function (ParticipantApplication $application, ?string &$storedPath) use ($request, $checker): ParticipantApplicationDocument {
+            if ($application->service_type === ParticipantApplication::SERVICE_MAGANG_PKL) {
+                abort_unless($application->guestbook_confirmed_at !== null, 422, 'Lengkapi bukti Buku Tamu terlebih dahulu.');
             }
-        }
 
-        $path = $file->store("participant-applications/{$application->id}/request-letters");
+            $currentLetter = $application->documents()->where('type', ParticipantApplicationDocument::TYPE_REQUEST_LETTER)->latest('version')->first();
+            abort_if($currentLetter && ! $currentLetter->canBeReplaced(), 422, 'Surat ini tidak dapat diunggah ulang.');
 
-        abort_unless(is_string($path), 500, 'Surat permohonan gagal disimpan.');
+            $file = $request->file('request_letter');
+            $institution = $request->boolean('shared_letter') ? trim($request->validated('letter_institution')) : null;
+            $group = $institution !== null ? ParticipantApplicationDocument::letterGroupKey($institution, hash_file('sha256', $file->getRealPath())) : null;
+            if ($group !== null) {
+                $reused = ParticipantApplicationDocument::query()->where('letter_group_key', $group)
+                    ->whereHas('application', fn ($q) => $q->where('participant_id', $application->participant_id)
+                        ->where('id', '!=', $application->id))->exists();
+                if ($reused) {
+                    throw ValidationException::withMessages(['request_letter' => 'Surat ini sudah dipakai pada pengajuan Anda sebelumnya.']);
+                }
+            }
 
-        $document = $application->documents()->create([
-            'letter_institution' => $institution, 'letter_group_key' => $group,
-            'type' => ParticipantApplicationDocument::TYPE_REQUEST_LETTER,
-            'version' => ($currentLetter?->version ?? 0) + 1,
-            'file_path' => $path,
-            'original_name' => $file->getClientOriginalName(),
-            'mime_type' => $file->getMimeType() ?? 'application/pdf',
-            'file_size' => $file->getSize(),
-            'review_status' => ParticipantApplicationDocument::REVIEW_SUBMITTED,
-        ]);
+            $path = $file->store("participant-applications/{$application->id}/request-letters");
+            abort_unless(is_string($path), 500, 'Surat permohonan gagal disimpan.');
+            $storedPath = $path;
 
-        $automatedResult = $checker->check($path, $request->user('peserta')?->name, $application->service_type);
-        $document->update([
-            'automated_check_status' => $automatedResult['status'],
-            'automated_check_results' => $automatedResult,
-            'automated_checked_at' => now(),
-        ]);
+            $result = $checker->check($path, $request->user('peserta')?->name, $application->service_type);
+            $document = $application->documents()->create([
+                'letter_institution' => $institution, 'letter_group_key' => $group,
+                'type' => ParticipantApplicationDocument::TYPE_REQUEST_LETTER,
+                'version' => ($currentLetter?->version ?? 0) + 1,
+                'file_path' => $path,
+                'original_name' => $file->getClientOriginalName(),
+                'mime_type' => $file->getMimeType() ?? 'application/pdf',
+                'file_size' => $file->getSize(),
+                'review_status' => ParticipantApplicationDocument::REVIEW_SUBMITTED,
+                'automated_check_status' => $result['status'],
+                'automated_check_results' => $result,
+                'automated_checked_at' => now(),
+            ]);
+            $application->update([
+                'letter_submitted_at' => now(),
+                'status' => $document->canBeReplaced() ? 'letter_revision_required' : 'letter_under_review',
+            ]);
 
-        $needsCorrection = in_array($automatedResult['status'], ['needs_revision', 'unreadable'], true);
-        $application->update([
-            'letter_submitted_at' => now(),
-            'status' => $needsCorrection ? 'letter_revision_required' : 'letter_under_review',
-        ]);
+            return $document;
+        });
 
+        $needsCorrection = $document->canBeReplaced();
         if (! $needsCorrection) {
             User::query()
                 ->where('role', 'superadmin')
@@ -203,44 +199,37 @@ final class ParticipantApplicationController extends Controller
 
     public function storeEthicsApproval(UploadEthicsApprovalRequest $request, EthicsApprovalAutomatedChecker $checker): RedirectResponse
     {
-        $application = $this->participantApplication($request);
-        abort_if($application->decision !== null || $application->completed_at !== null || $application->google_form_confirmed_at !== null, 422, 'Tahap pengajuan ini telah ditutup.');
-        abort_unless($application->service_type === ParticipantApplication::SERVICE_WOPPS, 404);
-        abort_unless($application->requestLetterApproved(), 422, 'Surat permohonan harus dinyatakan lolos terlebih dahulu.');
+        $document = $this->storeReviewableDocument($request, function (ParticipantApplication $application, ?string &$storedPath) use ($request, $checker): ParticipantApplicationDocument {
+            abort_unless($application->service_type === ParticipantApplication::SERVICE_WOPPS, 404);
+            abort_unless($application->requestLetterApproved(), 422, 'Surat permohonan harus dinyatakan lolos terlebih dahulu.');
 
-        $currentDocument = $application->documents()->where('type', ParticipantApplicationDocument::TYPE_ETHICS_APPROVAL)->latest('version')->first();
-        abort_if(
-            $currentDocument
-                && $currentDocument->review_status !== ParticipantApplicationDocument::REVIEW_REVISION
-                && ! in_array($currentDocument->automated_check_status, ['needs_revision', 'unreadable'], true),
-            422,
-            'Dokumen hanya dapat diunggah ulang ketika admin meminta revisi.'
-        );
+            $currentDocument = $application->documents()->where('type', ParticipantApplicationDocument::TYPE_ETHICS_APPROVAL)->latest('version')->first();
+            abort_if($currentDocument && ! $currentDocument->canBeReplaced(), 422, 'Dokumen ini tidak dapat diunggah ulang.');
 
-        $file = $request->file('ethics_approval');
-        $path = $file->store("participant-applications/{$application->id}/ethics-approvals");
-        abort_unless(is_string($path), 500, 'Ethics Approval Statement Letter gagal disimpan.');
+            $file = $request->file('ethics_approval');
+            $path = $file->store("participant-applications/{$application->id}/ethics-approvals");
+            abort_unless(is_string($path), 500, 'Ethics Approval Statement Letter gagal disimpan.');
+            $storedPath = $path;
 
-        $document = $application->documents()->create([
-            'type' => ParticipantApplicationDocument::TYPE_ETHICS_APPROVAL,
-            'version' => ($currentDocument?->version ?? 0) + 1,
-            'file_path' => $path,
-            'original_name' => $file->getClientOriginalName(),
-            'mime_type' => $file->getMimeType() ?? 'application/pdf',
-            'file_size' => $file->getSize(),
-            'review_status' => ParticipantApplicationDocument::REVIEW_SUBMITTED,
-        ]);
+            $result = $checker->check($path, $request->user('peserta')?->name);
+            $document = $application->documents()->create([
+                'type' => ParticipantApplicationDocument::TYPE_ETHICS_APPROVAL,
+                'version' => ($currentDocument?->version ?? 0) + 1,
+                'file_path' => $path,
+                'original_name' => $file->getClientOriginalName(),
+                'mime_type' => $file->getMimeType() ?? 'application/pdf',
+                'file_size' => $file->getSize(),
+                'review_status' => ParticipantApplicationDocument::REVIEW_SUBMITTED,
+                'automated_check_status' => $result['status'],
+                'automated_check_results' => $result,
+                'automated_checked_at' => now(),
+            ]);
+            $application->update(['status' => $document->canBeReplaced() ? 'ethics_revision_required' : 'ethics_under_review']);
 
-        $result = $checker->check($path, $request->user('peserta')?->name);
-        $document->update([
-            'automated_check_status' => $result['status'],
-            'automated_check_results' => $result,
-            'automated_checked_at' => now(),
-        ]);
+            return $document;
+        });
 
-        $needsCorrection = in_array($result['status'], ['needs_revision', 'unreadable'], true);
-        $application->update(['status' => $needsCorrection ? 'ethics_revision_required' : 'ethics_under_review']);
-
+        $needsCorrection = $document->canBeReplaced();
         if (! $needsCorrection) {
             User::query()
                 ->where('role', 'superadmin')
@@ -327,6 +316,27 @@ final class ParticipantApplicationController extends Controller
             $replyLetter->file_path,
             $replyLetter->original_name ?? basename($replyLetter->file_path)
         );
+    }
+
+    private function storeReviewableDocument(Request $request, Closure $store): ParticipantApplicationDocument
+    {
+        $applicationId = $this->participantApplication($request)->getKey();
+        $storedPath = null;
+
+        try {
+            return DB::transaction(function () use ($applicationId, $store, &$storedPath): ParticipantApplicationDocument {
+                $application = ParticipantApplication::query()->lockForUpdate()->findOrFail($applicationId);
+                abort_if($application->decision !== null || $application->completed_at !== null || $application->google_form_confirmed_at !== null, 422, 'Tahap pengajuan ini telah ditutup.');
+
+                return $store($application, $storedPath);
+            });
+        } catch (Throwable $error) {
+            if ($storedPath !== null) {
+                Storage::disk('local')->delete($storedPath);
+            }
+
+            throw $error;
+        }
     }
 
     private function magangApplication(Request $request): ParticipantApplication

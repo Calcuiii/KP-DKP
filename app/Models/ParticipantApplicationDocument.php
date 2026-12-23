@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -22,6 +23,8 @@ final class ParticipantApplicationDocument extends Model
     public const REVIEW_REVISION = 'revision_required';
 
     public const REVIEW_APPROVED = 'approved';
+
+    public const REVIEWABLE_TYPES = [self::TYPE_REQUEST_LETTER, self::TYPE_ETHICS_APPROVAL];
 
     protected $fillable = [
         'letter_institution',
@@ -100,5 +103,26 @@ final class ParticipantApplicationDocument extends Model
             ParticipantApplication::class,
             'participant_application_id'
         );
+    }
+
+    public function scopeAwaitingManualReview(Builder $query): Builder
+    {
+        return $query->whereIn('type', self::REVIEWABLE_TYPES)
+            ->where(fn (Builder $status) => $status->whereNull('review_status')
+                ->orWhereNotIn('review_status', [self::REVIEW_APPROVED, self::REVIEW_REVISION]))
+            ->whereHas('application', fn (Builder $application) => $application
+                ->whereNull(['decision', 'completed_at', 'google_form_confirmed_at']))
+            ->whereNotExists(fn ($newer) => $newer->selectRaw('1')
+                ->from('participant_application_documents as newer')
+                ->whereColumn('newer.participant_application_id', 'participant_application_documents.participant_application_id')
+                ->whereColumn('newer.type', 'participant_application_documents.type')
+                ->whereColumn('newer.version', '>', 'participant_application_documents.version'));
+    }
+
+    public function canBeReplaced(): bool
+    {
+        return $this->review_status !== self::REVIEW_APPROVED
+            && ($this->review_status === self::REVIEW_REVISION
+                || in_array($this->automated_check_status, ['needs_revision', 'unreadable'], true));
     }
 }
