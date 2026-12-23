@@ -1,58 +1,42 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# SI-MELAYUR · DKP Jawa Timur
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+SI-MELAYUR adalah portal layanan Magang/KP/PKL dan WOPPS (wawancara, observasi, permintaan data, penelitian, dan sampling) Dinas Kelautan dan Perikanan Provinsi Jawa Timur. Peserta mengajukan layanan dan memantau statusnya. Admin memeriksa dokumen serta mengelola tindak lanjut. Asisten SI-MELAYUR menjawab pertanyaan dari dokumen resmi.
 
-## About Laravel
+Repositori ini memuat website Laravel dan API yang dipakai aplikasi presensi Android. Kode Flutter dikelola terpisah. [Buka website SI-MELAYUR](https://ppid.dkp.jatimprov.go.id/si-melayur/).
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+**Baru menerima proyek ini?** Mulai dengan instalasi lokal di bawah. Sebelum memperbarui website DKP, baca [panduan pemeliharaan dan serah terima](docs/serah-terima.md), terutama catatan perbedaan antara GitHub dan hosting.
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+## Menjalankan website di laptop
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+Siapkan Git, PHP 8.3 dengan PDO SQLite, Composer 2 dan Node.js 22.12+ seri 22. Jalankan perintah berikut di PowerShell untuk **salinan lokal baru**.
 
-## Learning Laravel
-
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
-
-In addition, [Laracasts](https://laracasts.com) contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
-
-You can also watch bite-sized lessons with real-world projects on [Laravel Learn](https://laravel.com/learn), where you will be guided through building a Laravel application from scratch while learning PHP fundamentals.
-
-## Agentic Development
-
-Laravel's predictable structure and conventions make it ideal for AI coding agents like Claude Code, Cursor, and GitHub Copilot. Install [Laravel Boost](https://laravel.com/docs/ai) to supercharge your AI workflow:
-
-```bash
-composer require laravel/boost --dev
-
-php artisan boost:install
+```powershell
+git clone https://github.com/Calcuiii/KP-DKP.git
+cd KP-DKP
+composer install
+Copy-Item .env.example .env
+New-Item -ItemType File database/database.sqlite
+php artisan key:generate
+php artisan migrate
+npm ci
+npm run build
+php artisan serve
 ```
 
-Boost provides your agent 15+ tools and skills that help agents build Laravel applications while following best practices.
+Buka alamat yang ditampilkan oleh Artisan, biasanya `http://127.0.0.1:8000`. Contoh konfigurasi menggunakan SQLite dan menulis email ke log. Gunakan data contoh untuk pengujian. Saat mengedit tampilan, jalankan `npm run dev` di terminal kedua untuk melihat perubahan.
 
-## Contributing
+## Di mana saya perlu mengubah kode?
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+| Kebutuhan | Titik awal |
+| --- | --- |
+| Beranda, warna tombol, urutan bagian | [Halaman beranda](resources/views/pages/landing.blade.php) dan [komponen beranda](resources/views/components/landing) |
+| Portal peserta dan pemeriksaan dokumen | [Rute website](routes/web.php), [controller](app/Http/Controllers) dan [halaman admin](resources/views/pages/admin) |
+| Data lokasi dan kuota | Untuk mengubah ketersediaan, gunakan menu admin **Kuota Lokasi Magang**. Untuk mengubah perilakunya, lihat [model lokasi](app/Models/InternshipLocation.php). |
+| Asisten dan sumber jawaban | [Cara jawaban disusun](docs/architecture/chatbot-answer-generation.md) dan [panduan pengelola chatbot](docs/chatbot-free-plan-handover.md) |
+| Pencocokan Buku Tamu | [Integrasi Google Sheets](docs/architecture/guestbook-google-sheets.md) |
+| Login dan presensi Android | [Rute API](routes/api.php) dan [panduan API mobile](docs/mobile-attendance-laravel.md) |
+| Memperbarui website yang sudah aktif | [Urutan rilis, verifikasi, dan pemulihan](docs/serah-terima.md) |
 
-## Code of Conduct
+## Menguji perubahan
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
-
-## Security Vulnerabilities
-
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
-
-## License
-
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+Dari salinan lokal, jalankan `composer test` untuk Laravel dan `npm run build` untuk memastikan aset tampilan dapat dibangun. Jika menu chatbot berubah, jalankan juga `npm run test:chat-menu`. Konfigurasi pengujian Laravel menggunakan SQLite dalam memori. [Lihat konfigurasi pengujian](phpunit.xml).
